@@ -1406,6 +1406,7 @@ app.post('/api/notifications/test-send', authenticateToken, async (req, res) => 
     let successCount = 0;
     let failureCount = 0;
     const invalidTokens = [];
+    const errorDetails = [];
 
     for (const fcmToken of tokens) {
       const payload = {
@@ -1439,6 +1440,7 @@ app.post('/api/notifications/test-send', authenticateToken, async (req, res) => 
         failureCount++;
         const errCode = sendErr.code || '';
         const errMsg = sendErr.message || '';
+        errorDetails.push({ code: errCode, error: errMsg });
         console.error(`[-] Failed sending FCM message to token for user ${userId}:`, errMsg);
 
         if (
@@ -1466,7 +1468,8 @@ app.post('/api/notifications/test-send', authenticateToken, async (req, res) => 
         total_tokens: tokens.length,
         successful_sends: successCount,
         failed_sends: failureCount,
-        purged_stale_tokens: invalidTokens.length
+        purged_stale_tokens: invalidTokens.length,
+        errors: errorDetails
       }
     });
   } catch (err) {
@@ -1708,9 +1711,9 @@ async function checkAndSendClassDayNotifications() {
 
     const currentDay = ist.dayOfWeek.toLowerCase();
 
-    // 8:00 AM IST Check
-    if (ist.hour === 8 && ist.minute === 0) {
-      console.log(`[+] Executing 8:00 AM IST Class Reminders for day: ${ist.dayOfWeek}`);
+    // 8:00 AM IST Check (with 30-minute grace window for cloud cron execution tolerance)
+    if (ist.hour === 8 && ist.minute >= 0 && ist.minute <= 30) {
+      console.log(`[+] Evaluating 8:00 AM IST Class Reminders for day: ${ist.dayOfWeek}`);
       const saResult = await pool.query(
         'SELECT * FROM student_admins WHERE LOWER(class_day) = LOWER($1)',
         [currentDay]
@@ -1734,9 +1737,9 @@ async function checkAndSendClassDayNotifications() {
       }
     }
 
-    // 3:00 PM IST Check (15:00)
-    if (ist.hour === 15 && ist.minute === 0) {
-      console.log(`[+] Executing 3:00 PM IST Attendance Follow-up for day: ${ist.dayOfWeek}`);
+    // 3:00 PM IST Check (15:00, with 30-minute grace window for cloud cron execution tolerance)
+    if (ist.hour === 15 && ist.minute >= 0 && ist.minute <= 30) {
+      console.log(`[+] Evaluating 3:00 PM IST Attendance Follow-up for day: ${ist.dayOfWeek}`);
       const saResult = await pool.query(
         'SELECT * FROM student_admins WHERE LOWER(class_day) = LOWER($1)',
         [currentDay]
