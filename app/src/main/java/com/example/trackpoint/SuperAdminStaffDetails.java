@@ -26,7 +26,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
 import com.example.trackpoint.network.dto.StaffAdminDto;
+import com.example.trackpoint.network.dto.StudentAdminDto;
 import com.example.trackpoint.repository.TrackPointRepository;
+
+import java.util.List;
 
 public class SuperAdminStaffDetails extends AppCompatActivity {
 
@@ -95,12 +98,84 @@ public class SuperAdminStaffDetails extends AppCompatActivity {
     }
 
     private void loadStaffDetails() {
-        if (staffName != null) txtStaffName.setText(staffName);
-        if (staffId != null) txtStaffId.setText(staffId);
-        if (department != null) txtStaffDepartment.setText(department);
-        if (email != null) txtStaffEmail.setText(email);
-        if (phone != null) txtStaffPhone.setText(phone);
-        txtStaffStudentAdminCount.setText(studentAdminCount + " Student Admins");
+        if (staffName != null && txtStaffName != null) txtStaffName.setText(staffName);
+        if (staffId != null && txtStaffId != null) txtStaffId.setText(staffId);
+        if (department != null && txtStaffDepartment != null) txtStaffDepartment.setText(department);
+        if (email != null && txtStaffEmail != null) txtStaffEmail.setText(email);
+        if (phone != null && txtStaffPhone != null) txtStaffPhone.setText(phone);
+
+        String lookupKey = staffId != null && !staffId.isEmpty() ? staffId : (email != null && !email.isEmpty() ? email : staffName);
+
+        if (lookupKey != null && !lookupKey.isEmpty()) {
+            repository.getAllStaffAdmins(new TrackPointRepository.RepositoryCallback<List<StaffAdminDto>>() {
+                @Override
+                public void onSuccess(List<StaffAdminDto> list) {
+                    if (list != null) {
+                        for (StaffAdminDto staff : list) {
+                            if ((staff.getStaffId() != null && staff.getStaffId().equalsIgnoreCase(lookupKey)) ||
+                                (staff.getEmail() != null && staff.getEmail().equalsIgnoreCase(lookupKey)) ||
+                                (staff.getName() != null && staff.getName().equalsIgnoreCase(lookupKey))) {
+
+                                if (staff.getName() != null) staffName = staff.getName();
+                                if (staff.getStaffId() != null) staffId = staff.getStaffId();
+                                if (staff.getDepartment() != null) department = staff.getDepartment();
+                                if (staff.getEmail() != null) email = staff.getEmail();
+                                if (staff.getPhone() != null) phone = staff.getPhone();
+
+                                if (txtStaffName != null) txtStaffName.setText(staffName);
+                                if (txtStaffId != null) txtStaffId.setText(staffId);
+                                if (txtStaffDepartment != null) txtStaffDepartment.setText(department);
+                                if (txtStaffEmail != null) txtStaffEmail.setText(email);
+                                if (txtStaffPhone != null) txtStaffPhone.setText(phone);
+                                break;
+                            }
+                        }
+                    }
+                    fetchAssignedStudentAdminsCount();
+                }
+
+                @Override
+                public void onError(Exception e) {
+                    fetchAssignedStudentAdminsCount();
+                }
+            });
+        } else {
+            fetchAssignedStudentAdminsCount();
+        }
+    }
+
+    private void fetchAssignedStudentAdminsCount() {
+        repository.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<StudentAdminDto>>() {
+            @Override
+            public void onSuccess(List<StudentAdminDto> saList) {
+                int count = 0;
+                if (saList != null) {
+                    for (StudentAdminDto sa : saList) {
+                        String assignedStaff = sa.getAssignedStaffAdmin();
+                        if (assignedStaff != null && !assignedStaff.isEmpty()) {
+                            if ((staffName != null && assignedStaff.equalsIgnoreCase(staffName)) ||
+                                (staffId != null && assignedStaff.equalsIgnoreCase(staffId))) {
+                                count++;
+                            }
+                        } else if (department != null && sa.getDepartment() != null &&
+                                sa.getDepartment().equalsIgnoreCase(department)) {
+                            count++;
+                        }
+                    }
+                }
+                studentAdminCount = count;
+                if (txtStaffStudentAdminCount != null) {
+                    txtStaffStudentAdminCount.setText(count + " Student Admins");
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (txtStaffStudentAdminCount != null) {
+                    txtStaffStudentAdminCount.setText(studentAdminCount + " Student Admins");
+                }
+            }
+        });
     }
 
     private void showEditStaffDialog() {
@@ -144,6 +219,10 @@ public class SuperAdminStaffDetails extends AppCompatActivity {
         bodyLayout.addView(createFieldLabel("Full Name *"));
         final EditText edtName = createStyledEditText("Staff Name", staffName != null ? staffName : "", InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
         bodyLayout.addView(edtName);
+
+        bodyLayout.addView(createFieldLabel("Staff ID *"));
+        final EditText edtStaffIdField = createStyledEditText("Staff ID", staffId != null ? staffId : "", InputType.TYPE_CLASS_TEXT);
+        bodyLayout.addView(edtStaffIdField);
 
         bodyLayout.addView(createFieldLabel("Email Address *"));
         final EditText edtEmail = createStyledEditText("Email Address", email != null ? email : "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
@@ -231,11 +310,12 @@ public class SuperAdminStaffDetails extends AppCompatActivity {
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
             String newName = edtName.getText().toString().trim();
+            String newStaffId = edtStaffIdField.getText().toString().trim();
             String newEmail = edtEmail.getText().toString().trim();
             String newPhone = edtPhone.getText().toString().trim();
             String newDept = spDept.getSelectedItem() != null ? spDept.getSelectedItem().toString() : "CSE";
 
-            if (newName.isEmpty() || newEmail.isEmpty() || newPhone.isEmpty()) {
+            if (newName.isEmpty() || newStaffId.isEmpty() || newEmail.isEmpty() || newPhone.isEmpty()) {
                 Toast.makeText(this, "Please fill in all fields", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -245,59 +325,89 @@ public class SuperAdminStaffDetails extends AppCompatActivity {
                 return;
             }
 
+            String oldStaffId = staffId != null && !staffId.isEmpty() ? staffId : newStaffId;
             StaffAdminDto staffDto = new StaffAdminDto(
                     newName,
-                    staffId != null ? staffId : "STF001",
+                    newStaffId,
                     newDept,
                     newEmail,
                     newPhone,
                     "123"
             );
 
-            repository.createStaffAdmin(staffDto, new TrackPointRepository.RepositoryCallback<StaffAdminDto>() {
-                @Override
-                public void onSuccess(StaffAdminDto result) {
-                    staffName = newName;
-                    email = newEmail;
-                    phone = newPhone;
-                    department = newDept;
+            ConfirmationDialogHelper.showConfirmationDialog(
+                    this,
+                    ConfirmationDialogHelper.ActionType.UPDATE,
+                    "Confirm Update Staff Admin",
+                    "Are you sure you want to save changes for " + newName + "?",
+                    "Save Changes",
+                    () -> {
+                        btnSave.setEnabled(false);
+                        repository.updateStaffAdmin(oldStaffId, staffDto, new TrackPointRepository.RepositoryCallback<StaffAdminDto>() {
+                            @Override
+                            public void onSuccess(StaffAdminDto result) {
+                                btnSave.setEnabled(true);
+                                if (result != null) {
+                                    staffName = result.getName() != null ? result.getName() : newName;
+                                    staffId = result.getStaffId() != null ? result.getStaffId() : newStaffId;
+                                    email = result.getEmail() != null ? result.getEmail() : newEmail;
+                                    phone = result.getPhone() != null ? result.getPhone() : newPhone;
+                                    department = result.getDepartment() != null ? result.getDepartment() : newDept;
+                                } else {
+                                    staffName = newName;
+                                    staffId = newStaffId;
+                                    email = newEmail;
+                                    phone = newPhone;
+                                    department = newDept;
+                                }
 
-                    loadStaffDetails();
-                    setResult(RESULT_OK);
-                    Toast.makeText(SuperAdminStaffDetails.this, "Staff Admin profile updated on Neon database!", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                }
+                                loadStaffDetails();
+                                setResult(RESULT_OK);
+                                Toast.makeText(SuperAdminStaffDetails.this, "Staff Admin profile updated in Neon database!", Toast.LENGTH_SHORT).show();
+                                dialog.dismiss();
+                            }
 
-                @Override
-                public void onError(Exception e) {
-                    Toast.makeText(SuperAdminStaffDetails.this, "Failed to update staff admin: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                }
-            });
+                            @Override
+                            public void onError(Exception e) {
+                                btnSave.setEnabled(true);
+                                Toast.makeText(SuperAdminStaffDetails.this, "Failed to update staff admin: " + (e != null ? e.getMessage() : "Error"), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+            );
         });
 
         dialog.show();
     }
 
     private void showDeleteConfirmationDialog() {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Confirm Deletion")
-                .setMessage("Are you sure you want to remove " + (staffName != null ? staffName : "this Staff Admin") + " from Neon database? This action cannot be undone.")
-                .setPositiveButton("Remove", (d, which) -> {
-                    setResult(RESULT_OK);
-                    Toast.makeText(this, (staffName != null ? staffName : "Staff Admin") + " removed from Neon database!", Toast.LENGTH_SHORT).show();
-                    finish();
-                })
-                .setNegativeButton("Cancel", (d, which) -> d.dismiss())
-                .create();
+        String deleteKey = staffId != null && !staffId.isEmpty() ? staffId : (email != null && !email.isEmpty() ? email : staffName);
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.DELETE,
+                "Confirm Delete Staff Admin",
+                "Are you sure you want to remove " + (staffName != null ? staffName : "this Staff Admin") + " from Neon database? This action cannot be undone.",
+                "Delete Staff Admin",
+                () -> {
+                    if (deleteKey != null && !deleteKey.isEmpty()) {
+                        repository.deleteStaffAdmin(deleteKey, new TrackPointRepository.RepositoryCallback<Void>() {
+                            @Override
+                            public void onSuccess(Void result) {
+                                setResult(RESULT_OK);
+                                Toast.makeText(SuperAdminStaffDetails.this, (staffName != null ? staffName : "Staff Admin") + " removed from Neon database!", Toast.LENGTH_SHORT).show();
+                                finish();
+                            }
 
-        dialog.show();
-        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null) {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Color.parseColor("#DC3545"));
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTypeface(null, Typeface.BOLD);
-        }
-        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null) {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.parseColor("#68738A"));
-        }
+                            @Override
+                            public void onError(Exception e) {
+                                Toast.makeText(SuperAdminStaffDetails.this, "Failed to delete staff admin: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    } else {
+                        finish();
+                    }
+                }
+        );
     }
 
     private TextView createFieldLabel(String labelText) {

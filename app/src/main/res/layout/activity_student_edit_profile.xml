@@ -79,7 +79,7 @@
                 android:background="@drawable/input_box"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:text="Arun Kumar"
+                android:hint="Enter student name"
                 android:textColor="#18233F"
                 android:textSize="14sp"
                 android:inputType="textPersonName"/>

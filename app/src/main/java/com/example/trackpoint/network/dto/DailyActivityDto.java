@@ -33,6 +33,9 @@ public class DailyActivityDto {
     @SerializedName("staff_remark")
     private String staffRemark;
 
+    @SerializedName("student_admin_remark")
+    private String studentAdminRemark;
+
     @SerializedName("updated_at")
     private String updatedAt;
 
@@ -48,10 +51,11 @@ public class DailyActivityDto {
         this.submitTime = submitTime;
         this.status = "Submitted";
         this.staffRemark = "";
+        this.studentAdminRemark = "";
         this.updatedAt = "";
     }
 
-    public DailyActivityDto(Long id, String registerNumber, String dateKey, String fileName, String fileKey, String fileUrl, String notes, String submitTime, String status, String staffRemark, String updatedAt) {
+    public DailyActivityDto(Long id, String registerNumber, String dateKey, String fileName, String fileKey, String fileUrl, String notes, String submitTime, String status, String staffRemark, String studentAdminRemark, String updatedAt) {
         this.id = id;
         this.registerNumber = registerNumber;
         this.dateKey = dateKey;
@@ -62,6 +66,7 @@ public class DailyActivityDto {
         this.submitTime = submitTime;
         this.status = status;
         this.staffRemark = staffRemark;
+        this.studentAdminRemark = studentAdminRemark;
         this.updatedAt = updatedAt;
     }
 
@@ -138,11 +143,19 @@ public class DailyActivityDto {
     }
 
     public String getStaffRemark() {
-        return staffRemark;
+        return staffRemark != null ? staffRemark : "";
     }
 
     public void setStaffRemark(String staffRemark) {
         this.staffRemark = staffRemark;
+    }
+
+    public String getStudentAdminRemark() {
+        return studentAdminRemark != null ? studentAdminRemark : "";
+    }
+
+    public void setStudentAdminRemark(String studentAdminRemark) {
+        this.studentAdminRemark = studentAdminRemark;
     }
 
     public String getUpdatedAt() {

@@ -234,6 +234,41 @@
 
                 <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#EEEEF3" android:layout_marginVertical="4dp"/>
 
+                <!-- Day of Class -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:src="@drawable/ic_academic_year"
+                        app:tint="#4935B8"
+                        android:contentDescription="Class Day Icon" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Day of Class"
+                        android:paddingStart="10dp"
+                        android:textSize="13sp"
+                        android:textColor="#68738A" />
+
+                    <TextView
+                        android:id="@+id/txtAdminClassDay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Monday"
+                        android:textStyle="bold"
+                        android:textSize="14sp"
+                        android:textColor="#4935B8" />
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#EEEEF3" android:layout_marginVertical="4dp"/>
+
                 <!-- Phone -->
                 <LinearLayout
                     android:layout_width="match_parent"

@@ -36,11 +36,16 @@ public class StaffFileViewer extends AppCompatActivity {
     WebView webViewPdfPreview;
     ProgressBar progressBarLoading;
     LinearLayout layoutNotesFallback;
-    TextView txtViewerFileName, txtViewerStudent, txtDocHeader, txtDocBody, txtDocFooter;
+    TextView txtViewerFileName, txtViewerStudent, txtViewerDocTitle, txtDocHeader, txtDocBody, txtDocFooter;
 
-    TrackPointRepository repository;
+    TrackPointRepository cloudRepository;
     String currentPresignedUrl = "";
     String currentFileName = "daily_record.pdf";
+    String currentStudentName = "";
+    String activeRegId = "";
+    String activeDateKey = "";
+    String activeFileType = "PDF";
+    String currentNotes = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,12 +59,13 @@ public class StaffFileViewer extends AppCompatActivity {
 
         setContentView(R.layout.activity_staff_file_viewer);
 
-        repository = TrackPointRepository.getInstance(this);
+        cloudRepository = TrackPointRepository.getInstance(this);
 
         btnBack = findViewById(R.id.btnBack);
         btnViewerDownload = findViewById(R.id.btnViewerDownload);
         txtViewerFileName = findViewById(R.id.txtViewerFileName);
         txtViewerStudent = findViewById(R.id.txtViewerStudent);
+        txtViewerDocTitle = findViewById(R.id.txtViewerDocTitle);
 
         progressBarLoading = findViewById(R.id.progressBarLoading);
         imgFilePreview = findViewById(R.id.imgFilePreview);
@@ -73,127 +79,161 @@ public class StaffFileViewer extends AppCompatActivity {
         btnBack.setOnClickListener(v -> finish());
 
         Intent intent = getIntent();
-        String studentName = intent != null ? intent.getStringExtra("studentName") : "";
-        String regId = intent != null ? intent.getStringExtra("regId") : "";
-        String fileType = intent != null ? intent.getStringExtra("fileType") : "PDF";
-        String fileName = intent != null ? intent.getStringExtra("fileName") : "daily_record.pdf";
-        String notes = intent != null ? intent.getStringExtra("notes") : "";
-        String dateKey = intent != null ? intent.getStringExtra("dateKey") : "";
-
-        if (fileName != null && !fileName.isEmpty()) {
-            currentFileName = fileName;
+        if (intent != null) {
+            currentStudentName = intent.getStringExtra("studentName") != null ? intent.getStringExtra("studentName") : "";
+            activeRegId = intent.getStringExtra("regId") != null ? intent.getStringExtra("regId") : "";
+            activeFileType = intent.getStringExtra("fileType") != null ? intent.getStringExtra("fileType") : "PDF";
+            currentFileName = intent.getStringExtra("fileName") != null ? intent.getStringExtra("fileName") : "daily_record.pdf";
+            currentNotes = intent.getStringExtra("notes") != null ? intent.getStringExtra("notes") : "";
+            activeDateKey = intent.getStringExtra("dateKey") != null ? intent.getStringExtra("dateKey") : "";
+            if (intent.getStringExtra("fileUrl") != null) {
+                currentPresignedUrl = intent.getStringExtra("fileUrl");
+            }
         }
 
-        if (dateKey == null || dateKey.isEmpty()) {
+        if (activeDateKey.isEmpty()) {
             SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
-            dateKey = keyFmt.format(new Date());
+            activeDateKey = keyFmt.format(new Date());
         }
 
-        final String activeDateKey = dateKey;
-        final String activeRegId = regId != null && !regId.isEmpty() ? regId : "CSE22CS001";
-        final String activeFileType = fileType != null ? fileType : "PDF";
+        if (txtViewerFileName != null) txtViewerFileName.setText("File Preview");
+        if (txtViewerDocTitle != null) txtViewerDocTitle.setText("📄 " + currentFileName);
+        updateStudentLabel(currentStudentName, activeRegId);
 
-        if (txtViewerFileName != null) txtViewerFileName.setText(currentFileName);
-        if (txtViewerStudent != null) txtViewerStudent.setText("Student: " + (studentName != null ? studentName : "") + " (" + activeRegId + ")");
+        // Render immediately if fileUrl was passed in Intent
+        if (currentPresignedUrl != null && !currentPresignedUrl.trim().isEmpty()) {
+            renderFileContent(currentFileName, activeFileType, currentPresignedUrl, currentNotes);
+        }
 
-        // Load Student Name from Neon database if available
-        repository.getStudentByRegNo(activeRegId, new TrackPointRepository.RepositoryCallback<StudentDto>() {
-            @Override
-            public void onSuccess(StudentDto student) {
-                if (student != null && txtViewerStudent != null) {
-                    txtViewerStudent.setText("Student: " + student.getName() + " (" + student.getRegisterNumber() + ")");
-                }
-            }
-
-            @Override
-            public void onError(Exception e) {
-                // Keep default intent string
-            }
-        });
-
-        // Query Daily Activity from Neon PostgreSQL database table daily_activities
-        repository.getDailyActivity(activeRegId, activeDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
-            @Override
-            public void onSuccess(DailyActivityDto activity) {
-                if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
-
-                if (activity != null && activity.getFileUrl() != null && !activity.getFileUrl().isEmpty()) {
-                    currentPresignedUrl = activity.getFileUrl();
-                    if (activity.getFileName() != null && !activity.getFileName().isEmpty()) {
-                        currentFileName = activity.getFileName();
-                        if (txtViewerFileName != null) txtViewerFileName.setText(currentFileName);
+        // 1. Query real Student details from Neon PostgreSQL Cloud Database
+        if (!activeRegId.isEmpty()) {
+            cloudRepository.getStudentByRegNo(activeRegId, new TrackPointRepository.RepositoryCallback<StudentDto>() {
+                @Override
+                public void onSuccess(StudentDto student) {
+                    if (student != null) {
+                        if (student.getName() != null && !student.getName().trim().isEmpty()) {
+                            currentStudentName = student.getName().trim();
+                        }
+                        updateStudentLabel(currentStudentName, activeRegId);
                     }
-
-                    renderFileContent(currentFileName, activeFileType, currentPresignedUrl, activity.getNotes());
-                } else {
-                    renderFallbackNotes(currentFileName, activeFileType, notes);
                 }
-            }
 
-            @Override
-            public void onError(Exception e) {
-                if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
+                @Override
+                public void onError(Exception e) {}
+            });
+        }
 
-                // Fallback to S3 presigned URL generated directly from object key
-                String objectKey = "submissions/" + activeRegId + "/" + activeDateKey + "_" + currentFileName;
-                currentPresignedUrl = S3StorageManager.getInstance(StaffFileViewer.this).generatePresignedUrl(objectKey, 60);
+        // 2. Query Daily Activity details & presigned URL from Neon PostgreSQL Cloud Database
+        if (!activeRegId.isEmpty() && !activeDateKey.isEmpty()) {
+            cloudRepository.getDailyActivity(activeRegId, activeDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                @Override
+                public void onSuccess(DailyActivityDto activity) {
+                    if (activity != null) {
+                        if (activity.getFileName() != null && !activity.getFileName().trim().isEmpty()) {
+                            currentFileName = activity.getFileName().trim();
+                            if (txtViewerDocTitle != null) txtViewerDocTitle.setText("📄 " + currentFileName);
+                        }
+                        if (activity.getFileUrl() != null && !activity.getFileUrl().trim().isEmpty()) {
+                            currentPresignedUrl = activity.getFileUrl().trim();
+                        }
+                        if (activity.getNotes() != null && !activity.getNotes().trim().isEmpty()) {
+                            currentNotes = activity.getNotes().trim();
+                        }
 
-                if (currentPresignedUrl != null && !currentPresignedUrl.isEmpty()) {
-                    renderFileContent(currentFileName, activeFileType, currentPresignedUrl, notes);
-                } else {
-                    renderFallbackNotes(currentFileName, activeFileType, notes);
+                        renderFileContent(currentFileName, activeFileType, currentPresignedUrl, currentNotes);
+                    } else if (currentPresignedUrl.isEmpty()) {
+                        renderFallbackNotes(currentFileName, activeFileType, currentNotes);
+                    }
                 }
-            }
-        });
 
+                @Override
+                public void onError(Exception e) {
+                    if (currentPresignedUrl.isEmpty()) {
+                        renderFallbackNotes(currentFileName, activeFileType, currentNotes);
+                    }
+                }
+            });
+        }
+
+        // Download Button Click
         if (btnViewerDownload != null) {
-            btnViewerDownload.setOnClickListener(v -> downloadFileDirectlyToDevice(currentPresignedUrl, currentFileName));
+            btnViewerDownload.setOnClickListener(v -> {
+                if (currentPresignedUrl != null && !currentPresignedUrl.trim().isEmpty()) {
+                    downloadFileDirectlyToDevice(currentPresignedUrl, currentFileName);
+                } else if (!activeRegId.isEmpty() && !activeDateKey.isEmpty()) {
+                    Toast.makeText(StaffFileViewer.this, "Retrieving download URL...", Toast.LENGTH_SHORT).show();
+                    cloudRepository.getDailyActivity(activeRegId, activeDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                        @Override
+                        public void onSuccess(DailyActivityDto activity) {
+                            if (activity != null && activity.getFileUrl() != null && !activity.getFileUrl().trim().isEmpty()) {
+                                currentPresignedUrl = activity.getFileUrl().trim();
+                                downloadFileDirectlyToDevice(currentPresignedUrl, currentFileName);
+                            } else {
+                                Toast.makeText(StaffFileViewer.this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+                            Toast.makeText(StaffFileViewer.this, "Download failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    Toast.makeText(StaffFileViewer.this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
+                }
+            });
         }
     }
 
-    private void downloadFileDirectlyToDevice(String fileUrl, String fileName) {
-        if (fileUrl == null || fileUrl.trim().isEmpty()) {
-            Toast.makeText(this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        try {
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(fileUrl));
-            request.setTitle("Downloading " + fileName);
-            request.setDescription("Downloading file from TrackPoint Storage...");
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-            request.setAllowedOverMetered(true);
-            request.setAllowedOverRoaming(true);
-
-            DownloadManager downloadManager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-            if (downloadManager != null) {
-                downloadManager.enqueue(request);
-                Toast.makeText(this, "Downloading " + fileName + " directly to your Downloads folder...", Toast.LENGTH_LONG).show();
+    private void updateStudentLabel(String name, String regId) {
+        if (txtViewerStudent != null) {
+            if (name != null && !name.trim().isEmpty()) {
+                txtViewerStudent.setText("Student: " + name + " (" + regId + ")");
             } else {
-                Toast.makeText(this, "Download Manager unavailable", Toast.LENGTH_SHORT).show();
+                txtViewerStudent.setText("Student: (" + regId + ")");
             }
-        } catch (Exception e) {
-            Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
     private void renderFileContent(String fileName, String fileType, String url, String notes) {
+        if (url == null || url.trim().isEmpty()) {
+            renderFallbackNotes(fileName, fileType, notes);
+            return;
+        }
+
         String lowerName = fileName != null ? fileName.toLowerCase() : "";
-        boolean isImage = lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".webp") || lowerName.endsWith(".gif") || "Image".equalsIgnoreCase(fileType) || "IMG".equalsIgnoreCase(fileType);
+        boolean isImage = lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")
+                || lowerName.endsWith(".webp") || lowerName.endsWith(".gif") || lowerName.endsWith(".bmp")
+                || "Image".equalsIgnoreCase(fileType) || "IMG".equalsIgnoreCase(fileType);
 
         if (isImage) {
             if (imgFilePreview != null) {
                 imgFilePreview.setVisibility(View.VISIBLE);
+                if (webViewPdfPreview != null) webViewPdfPreview.setVisibility(View.GONE);
+                if (layoutNotesFallback != null) layoutNotesFallback.setVisibility(View.GONE);
+
+                if (progressBarLoading != null) progressBarLoading.setVisibility(View.VISIBLE);
+
                 Glide.with(this)
                         .load(url)
-                        .placeholder(R.drawable.action_card)
+                        .listener(new com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable>() {
+                            @Override
+                            public boolean onLoadFailed(com.bumptech.glide.load.engine.GlideException e, Object model, com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target, boolean isFirstResource) {
+                                if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
+                                renderFallbackNotes(fileName, fileType, notes);
+                                return false;
+                            }
+
+                            @Override
+                            public boolean onResourceReady(android.graphics.drawable.Drawable resource, Object model, com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target, com.bumptech.glide.load.DataSource dataSource, boolean isFirstResource) {
+                                if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
+                                return false;
+                            }
+                        })
                         .into(imgFilePreview);
             }
-            if (webViewPdfPreview != null) webViewPdfPreview.setVisibility(View.GONE);
-            if (layoutNotesFallback != null) layoutNotesFallback.setVisibility(View.GONE);
-        } else {
-            // PDF or Document Web Viewer
+        } else if (lowerName.endsWith(".pdf") || "PDF".equalsIgnoreCase(fileType)) {
+            // PDF Document Preview via WebView
             if (webViewPdfPreview != null) {
                 webViewPdfPreview.setVisibility(View.VISIBLE);
                 if (imgFilePreview != null) imgFilePreview.setVisibility(View.GONE);
@@ -206,10 +246,18 @@ public class StaffFileViewer extends AppCompatActivity {
                     settings.setBuiltInZoomControls(true);
                     settings.setDisplayZoomControls(false);
 
+                    if (progressBarLoading != null) progressBarLoading.setVisibility(View.VISIBLE);
+
                     webViewPdfPreview.setWebViewClient(new WebViewClient() {
                         @Override
                         public void onPageFinished(WebView view, String finishedUrl) {
                             if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
+                        }
+
+                        @Override
+                        public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                            if (progressBarLoading != null) progressBarLoading.setVisibility(View.GONE);
+                            renderFallbackNotes(fileName, fileType, notes);
                         }
                     });
 
@@ -221,6 +269,8 @@ public class StaffFileViewer extends AppCompatActivity {
             } else {
                 renderFallbackNotes(fileName, fileType, notes);
             }
+        } else {
+            renderFallbackNotes(fileName, fileType, notes);
         }
     }
 
@@ -234,6 +284,40 @@ public class StaffFileViewer extends AppCompatActivity {
             if (txtDocHeader != null) txtDocHeader.setText("DOCUMENT SUBMISSION SUMMARY");
             if (txtDocBody != null) txtDocBody.setText("File: " + fileName + "\n\nNotes:\n" + (notes != null && !notes.isEmpty() ? notes : "No description provided") + "\n\nStatus: Logged in Neon PostgreSQL & Backblaze B2 S3 Storage.");
             if (txtDocFooter != null) txtDocFooter.setText("Document Signed • Backblaze B2 Active");
+        }
+    }
+
+    private void downloadFileDirectlyToDevice(String fileUrl, String fileName) {
+        if (fileUrl == null || fileUrl.trim().isEmpty()) {
+            Toast.makeText(this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            Uri uri = Uri.parse(fileUrl);
+            DownloadManager.Request request = new DownloadManager.Request(uri);
+            request.setTitle("Downloading " + fileName);
+            request.setDescription("Downloading file from TrackPoint Storage...");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(true);
+
+            DownloadManager downloadManager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (downloadManager != null) {
+                downloadManager.enqueue(request);
+                Toast.makeText(this, "Downloading " + fileName + " to Downloads folder...", Toast.LENGTH_LONG).show();
+            } else {
+                Intent browserIntent = new Intent(Intent.ACTION_VIEW, uri);
+                startActivity(browserIntent);
+            }
+        } catch (Exception e) {
+            try {
+                Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(fileUrl));
+                startActivity(browserIntent);
+            } catch (Exception ex) {
+                Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            }
         }
     }
 }

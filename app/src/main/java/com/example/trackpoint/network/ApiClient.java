@@ -24,21 +24,28 @@ public class ApiClient {
             HttpLoggingInterceptor loggingInterceptor = new HttpLoggingInterceptor(message -> Log.d("RetrofitNetwork", message));
             loggingInterceptor.setLevel(HttpLoggingInterceptor.Level.BODY);
 
-            OkHttpClient okHttpClient = new OkHttpClient.Builder()
+            OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder()
+                    .addInterceptor(new HostFallbackInterceptor())
                     .addInterceptor(loggingInterceptor)
-                    .connectTimeout(30, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .writeTimeout(30, TimeUnit.SECONDS)
-                    .build();
+                    .connectTimeout(60, TimeUnit.SECONDS)
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .writeTimeout(60, TimeUnit.SECONDS);
+
+            if (context != null) {
+                clientBuilder.addInterceptor(new AuthInterceptor(context));
+            }
+
+            OkHttpClient okHttpClient = clientBuilder.build();
 
             String baseUrl = S3Config.API_BASE_URL;
             if (baseUrl == null || baseUrl.trim().isEmpty()) {
-                baseUrl = "http://10.11.13.215:5000/";
+                baseUrl = "https://trackpointapp.onrender.com/";
             }
             if (!baseUrl.endsWith("/")) {
                 baseUrl += "/";
             }
 
+            Log.i("ApiConfigDebug", "Initializing Retrofit ApiClient with Base URL: " + baseUrl);
             Log.i(TAG, "Initializing Retrofit ApiClient with Base URL: " + baseUrl);
 
             retrofit = new Retrofit.Builder()

@@ -21,17 +21,22 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.TokenManager;
+import com.example.trackpoint.network.dto.SuperAdminDto;
+import com.example.trackpoint.repository.TrackPointRepository;
+
+import java.util.List;
+
 public class SuperAdminProfileActivity extends AppCompatActivity {
 
     private ImageView btnBack;
     private TextView tvSuperAdminName, tvSuperAdminSubtitle;
-    private TextView tvSuperAdminInfoName, tvSuperAdminEmail, tvSuperAdminPhone, tvSuperAdminRole;
-    private Button btnEditProfile;
+    private TextView tvSuperAdminInfoName, tvSuperAdminEmail, tvSuperAdminPhone, tvSuperAdminRole, tvSuperAdminId;
+    private Button btnEditProfile, btnChangePassword;
 
-    private static final String PREF_NAME = "SuperAdminPrefs";
-    private static final String KEY_NAME = "super_admin_name";
-    private static final String KEY_EMAIL = "super_admin_email";
-    private static final String KEY_PHONE = "super_admin_phone";
+    private TrackPointRepository repository;
+    private TokenManager tokenManager;
+    private SuperAdminDto currentSuperAdmin;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,41 +50,102 @@ public class SuperAdminProfileActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_super_admin_profile);
 
+        repository = TrackPointRepository.getInstance(this);
+        tokenManager = TokenManager.getInstance(this);
+
         btnBack = findViewById(R.id.btnBack);
         tvSuperAdminName = findViewById(R.id.tvSuperAdminName);
         tvSuperAdminSubtitle = findViewById(R.id.tvSuperAdminSubtitle);
         tvSuperAdminInfoName = findViewById(R.id.tvSuperAdminInfoName);
+        tvSuperAdminId = findViewById(R.id.tvSuperAdminId);
         tvSuperAdminEmail = findViewById(R.id.tvSuperAdminEmail);
         tvSuperAdminPhone = findViewById(R.id.tvSuperAdminPhone);
         tvSuperAdminRole = findViewById(R.id.tvSuperAdminRole);
         btnEditProfile = findViewById(R.id.btnEditProfile);
+        btnChangePassword = findViewById(R.id.btnChangePassword);
 
         btnBack.setOnClickListener(v -> finish());
 
         btnEditProfile.setOnClickListener(v -> showEditProfileDialog());
+        if (btnChangePassword != null) {
+            btnChangePassword.setOnClickListener(v -> ChangePasswordDialogHelper.showChangePasswordDialog(this));
+        }
+    }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
         loadProfileData();
     }
 
     private void loadProfileData() {
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-        String name = prefs.getString(KEY_NAME, "Super Admin");
-        String email = prefs.getString(KEY_EMAIL, "admin@college.edu");
-        String phone = prefs.getString(KEY_PHONE, "98765 43210");
+        SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+        final String loggedInUserId = tokenManager.getUserId() != null ? tokenManager.getUserId() : sessionPrefs.getString("logged_in_admin_id", "SPADM001");
 
-        tvSuperAdminName.setText(name);
-        tvSuperAdminInfoName.setText(name);
-        tvSuperAdminEmail.setText(email);
-        tvSuperAdminPhone.setText(phone);
-        tvSuperAdminRole.setText("Super Admin");
-        tvSuperAdminSubtitle.setText("College Administrator");
+        // Fetch Super Admin record directly from Neon PostgreSQL Database
+        repository.getSuperAdmin(loggedInUserId, new TrackPointRepository.RepositoryCallback<SuperAdminDto>() {
+            @Override
+            public void onSuccess(SuperAdminDto superAdmin) {
+                if (superAdmin != null) {
+                    currentSuperAdmin = superAdmin;
+                    updateUI(superAdmin);
+                } else {
+                    fetchAllSuperAdminsFallback(loggedInUserId);
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                fetchAllSuperAdminsFallback(loggedInUserId);
+            }
+        });
+    }
+
+    private void fetchAllSuperAdminsFallback(final String targetId) {
+        repository.getAllSuperAdmins(new TrackPointRepository.RepositoryCallback<List<SuperAdminDto>>() {
+            @Override
+            public void onSuccess(List<SuperAdminDto> superAdmins) {
+                if (superAdmins != null && !superAdmins.isEmpty()) {
+                    for (SuperAdminDto sa : superAdmins) {
+                        if (targetId.equalsIgnoreCase(sa.getAdminId()) || targetId.equalsIgnoreCase(sa.getEmail())) {
+                            currentSuperAdmin = sa;
+                            updateUI(sa);
+                            return;
+                        }
+                    }
+                    // Default to first record if specific ID match is not found
+                    currentSuperAdmin = superAdmins.get(0);
+                    updateUI(superAdmins.get(0));
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                // Keep current UI state if offline
+            }
+        });
+    }
+
+    private void updateUI(SuperAdminDto superAdmin) {
+        if (superAdmin == null) return;
+        String name = superAdmin.getName() != null ? superAdmin.getName() : "Super Admin";
+        String adminId = superAdmin.getAdminId() != null ? superAdmin.getAdminId() : "SPADM001";
+        String email = superAdmin.getEmail() != null ? superAdmin.getEmail() : "admin@college.edu";
+        String phone = superAdmin.getPhone() != null ? superAdmin.getPhone() : "98765 43210";
+
+        if (tvSuperAdminName != null) tvSuperAdminName.setText(name);
+        if (tvSuperAdminInfoName != null) tvSuperAdminInfoName.setText(name);
+        if (tvSuperAdminId != null) tvSuperAdminId.setText(adminId);
+        if (tvSuperAdminEmail != null) tvSuperAdminEmail.setText(email);
+        if (tvSuperAdminPhone != null) tvSuperAdminPhone.setText(phone);
+        if (tvSuperAdminRole != null) tvSuperAdminRole.setText("Super Admin");
+        if (tvSuperAdminSubtitle != null) tvSuperAdminSubtitle.setText("College Administrator");
     }
 
     private void showEditProfileDialog() {
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-        String currentName = prefs.getString(KEY_NAME, "Super Admin");
-        String currentEmail = prefs.getString(KEY_EMAIL, "admin@college.edu");
-        String currentPhone = prefs.getString(KEY_PHONE, "98765 43210");
+        String currentName = currentSuperAdmin != null && currentSuperAdmin.getName() != null ? currentSuperAdmin.getName() : tvSuperAdminName.getText().toString();
+        String currentEmail = currentSuperAdmin != null && currentSuperAdmin.getEmail() != null ? currentSuperAdmin.getEmail() : tvSuperAdminEmail.getText().toString();
+        String currentPhone = currentSuperAdmin != null && currentSuperAdmin.getPhone() != null ? currentSuperAdmin.getPhone() : tvSuperAdminPhone.getText().toString();
 
         LinearLayout dialogCard = new LinearLayout(this);
         dialogCard.setOrientation(LinearLayout.VERTICAL);
@@ -147,7 +213,7 @@ public class SuperAdminProfileActivity extends AppCompatActivity {
         cancelParams.setMarginEnd(dpToPx(8));
         btnCancel.setLayoutParams(cancelParams);
 
-        Button btnSave = new Button(this);
+        final Button btnSave = new Button(this);
         btnSave.setText("Save Changes");
         btnSave.setTextColor(Color.WHITE);
         btnSave.setTextSize(14);
@@ -167,7 +233,7 @@ public class SuperAdminProfileActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         dialogCard.addView(footer);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(dialogCard)
                 .create();
 
@@ -191,15 +257,44 @@ public class SuperAdminProfileActivity extends AppCompatActivity {
                 return;
             }
 
-            prefs.edit()
-                    .putString(KEY_NAME, newName)
-                    .putString(KEY_EMAIL, newEmail)
-                    .putString(KEY_PHONE, newPhone)
-                    .apply();
+            String adminId = currentSuperAdmin != null && currentSuperAdmin.getAdminId() != null ? currentSuperAdmin.getAdminId() : "SPADM001";
+            SuperAdminDto updateDto = new SuperAdminDto();
+            updateDto.setAdminId(adminId);
+            updateDto.setName(newName);
+            updateDto.setEmail(newEmail);
+            updateDto.setPhone(newPhone);
 
-            loadProfileData();
-            Toast.makeText(SuperAdminProfileActivity.this, "Profile updated successfully", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
+            ConfirmationDialogHelper.showConfirmationDialog(
+                    SuperAdminProfileActivity.this,
+                    ConfirmationDialogHelper.ActionType.UPDATE,
+                    "Confirm Profile Update",
+                    "Are you sure you want to save your profile changes?",
+                    "Save Changes",
+                    () -> {
+                        btnSave.setEnabled(false);
+                        btnSave.setText("Saving...");
+
+                        // Update profile record directly in Neon PostgreSQL Database
+                        repository.updateSuperAdmin(adminId, updateDto, new TrackPointRepository.RepositoryCallback<SuperAdminDto>() {
+                            @Override
+                            public void onSuccess(SuperAdminDto updatedAdmin) {
+                                btnSave.setEnabled(true);
+                                btnSave.setText("Save Changes");
+                                currentSuperAdmin = updatedAdmin;
+                                updateUI(updatedAdmin);
+                                Toast.makeText(SuperAdminProfileActivity.this, "Profile updated in Neon database", Toast.LENGTH_SHORT).show();
+                                dialog.dismiss();
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                btnSave.setEnabled(true);
+                                btnSave.setText("Save Changes");
+                                Toast.makeText(SuperAdminProfileActivity.this, "Failed to update profile: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+            );
         });
 
         dialog.show();

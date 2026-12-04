@@ -12,29 +12,26 @@ public class StudentAdminModel {
     private String password;
     private int studentsAssignedCount;
     private String assignedStaffAdmin;
+    private String classDay;
     private String updatedAt;
 
     public StudentAdminModel() {
         this.password = "123";
         this.studentsAssignedCount = 0;
-        this.assignedStaffAdmin = "Suruthika S";
+        this.assignedStaffAdmin = "";
+        this.classDay = "";
         this.updatedAt = "";
     }
 
     public StudentAdminModel(String name, String adminId, String department, String year, String email, String phone) {
-        this.name = name;
-        this.adminId = adminId;
-        this.department = department;
-        this.year = year;
-        this.email = email;
-        this.phone = phone;
-        this.password = "123";
-        this.studentsAssignedCount = 0;
-        this.assignedStaffAdmin = "Suruthika S";
-        this.updatedAt = "";
+        this(name, adminId, department, year, email, phone, "");
     }
 
     public StudentAdminModel(String name, String adminId, String department, String year, String email, String phone, String assignedStaffAdmin) {
+        this(name, adminId, department, year, email, phone, assignedStaffAdmin, "");
+    }
+
+    public StudentAdminModel(String name, String adminId, String department, String year, String email, String phone, String assignedStaffAdmin, String classDay) {
         this.name = name;
         this.adminId = adminId;
         this.department = department;
@@ -43,11 +40,12 @@ public class StudentAdminModel {
         this.phone = phone;
         this.password = "123";
         this.studentsAssignedCount = 0;
-        this.assignedStaffAdmin = assignedStaffAdmin != null && !assignedStaffAdmin.isEmpty() ? assignedStaffAdmin : "Suruthika S";
+        this.assignedStaffAdmin = assignedStaffAdmin != null && !assignedStaffAdmin.isEmpty() ? assignedStaffAdmin : "";
+        this.classDay = classDay != null ? classDay : "";
         this.updatedAt = "";
     }
 
-    public StudentAdminModel(long id, String name, String adminId, String department, String year, String email, String phone, String password, int studentsAssignedCount, String assignedStaffAdmin, String updatedAt) {
+    public StudentAdminModel(long id, String name, String adminId, String department, String year, String email, String phone, String password, int studentsAssignedCount, String assignedStaffAdmin, String classDay, String updatedAt) {
         this.id = id;
         this.name = name;
         this.adminId = adminId;
@@ -57,7 +55,8 @@ public class StudentAdminModel {
         this.phone = phone;
         this.password = password;
         this.studentsAssignedCount = studentsAssignedCount;
-        this.assignedStaffAdmin = assignedStaffAdmin != null && !assignedStaffAdmin.isEmpty() ? assignedStaffAdmin : "Suruthika S";
+        this.assignedStaffAdmin = assignedStaffAdmin != null && !assignedStaffAdmin.isEmpty() ? assignedStaffAdmin : "";
+        this.classDay = classDay != null ? classDay : "";
         this.updatedAt = updatedAt;
     }
 
@@ -139,6 +138,14 @@ public class StudentAdminModel {
 
     public void setAssignedStaffAdmin(String assignedStaffAdmin) {
         this.assignedStaffAdmin = assignedStaffAdmin;
+    }
+
+    public String getClassDay() {
+        return classDay;
+    }
+
+    public void setClassDay(String classDay) {
+        this.classDay = classDay;
     }
 
     public String getUpdatedAt() {

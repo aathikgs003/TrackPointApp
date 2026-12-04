@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -21,21 +22,26 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.DailyActivityDto;
+import com.example.trackpoint.network.dto.StudentAdminDto;
+import com.example.trackpoint.network.dto.StudentDto;
+import com.example.trackpoint.repository.TrackPointRepository;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
 public class StaffProgressHistory extends AppCompatActivity {
 
     ImageView btnBack;
-    TextView txtHeaderTitle;
+    TextView txtHeaderTitle, tvProgressResultsTitle;
     EditText searchSubmission;
     Spinner spHistAdmin;
     TextView btnCustomDate;
     LinearLayout historyListContainer;
 
-    StudentRepository repository;
     int purple = Color.parseColor("#4935B8");
 
     Calendar filterCalendar = Calendar.getInstance();
@@ -44,16 +50,18 @@ public class StaffProgressHistory extends AppCompatActivity {
     String preFilterStudentId = null;
     String preFilterStudentName = null;
     String filterAdminName = null;
+    private int historyReqId = 0;
 
     static class SubmissionModel {
         String studentName, regId, dept, year, assignedAdmin;
-        String formattedDate, dateLabel, notes, fileType, fileName, fileSize;
+        String formattedDate, dateLabel, notes, fileType, fileName, fileSize, fileUrl;
+        String staffRemark, studentAdminRemark;
         boolean isSubmitted;
 
         SubmissionModel(String studentName, String regId, String dept, String year,
                         String assignedAdmin, String formattedDate, String dateLabel,
                         String notes, String fileType, String fileName, String fileSize,
-                        boolean isSubmitted) {
+                        String fileUrl, boolean isSubmitted, String staffRemark, String studentAdminRemark) {
             this.studentName = studentName;
             this.regId = regId;
             this.dept = dept;
@@ -65,7 +73,10 @@ public class StaffProgressHistory extends AppCompatActivity {
             this.fileType = fileType;
             this.fileName = fileName;
             this.fileSize = fileSize;
+            this.fileUrl = fileUrl != null ? fileUrl : "";
             this.isSubmitted = isSubmitted;
+            this.staffRemark = staffRemark != null ? staffRemark : "";
+            this.studentAdminRemark = studentAdminRemark != null ? studentAdminRemark : "";
         }
     }
 
@@ -83,10 +94,9 @@ public class StaffProgressHistory extends AppCompatActivity {
 
         setContentView(R.layout.activity_staff_progress_history);
 
-        repository = new StudentRepository(this);
-
         btnBack = findViewById(R.id.btnBack);
         txtHeaderTitle = findViewById(R.id.txtHeaderTitle);
+        tvProgressResultsTitle = findViewById(R.id.tvProgressResultsTitle);
         searchSubmission = findViewById(R.id.searchSubmission);
         spHistAdmin = findViewById(R.id.spHistAdmin);
         btnCustomDate = findViewById(R.id.btnCustomDate);
@@ -94,18 +104,52 @@ public class StaffProgressHistory extends AppCompatActivity {
 
         btnBack.setOnClickListener(v -> finish());
 
-        // Setup Student Admin Spinner
-        ArrayList<StudentAdminModel> adminList = repository.getAllStudentAdmins();
-        ArrayList<String> adminNames = new ArrayList<>();
-        adminNames.add("All Admins");
-        if (adminList.isEmpty()) {
-            adminNames.add("Aathi");
-        } else {
-            for (StudentAdminModel sa : adminList) {
-                adminNames.add(sa.getName());
-            }
+        SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+        String userRole = sessionPrefs.getString("logged_in_role", "");
+        String loggedInStaffName = sessionPrefs.getString("logged_in_staff_name", "");
+        String loggedInStaffId = sessionPrefs.getString("logged_in_staff_id", "");
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = sessionPrefs.getString("logged_in_user_name", "");
         }
-        setupSpinner(spHistAdmin, adminNames.toArray(new String[0]));
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = com.example.trackpoint.network.TokenManager.getInstance(this).getUserName();
+        }
+
+        final String staffName = loggedInStaffName;
+        final String staffId = loggedInStaffId;
+
+        // Setup Student Admin Spinner from Neon DB filtered for assigned Staff Admin
+        TrackPointRepository.getInstance(this).getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<StudentAdminDto>>() {
+            @Override
+            public void onSuccess(List<StudentAdminDto> adminList) {
+                ArrayList<String> adminNames = new ArrayList<>();
+                adminNames.add("All Student Admins");
+                if (adminList != null) {
+                    for (StudentAdminDto sa : adminList) {
+                        if (sa.getName() != null && !sa.getName().trim().isEmpty()) {
+                            String assignedStaff = sa.getAssignedStaffAdmin();
+                            boolean matchesStaff = assignedStaff != null &&
+                                    ((!staffName.isEmpty() && assignedStaff.equalsIgnoreCase(staffName))
+                                     || (!staffId.isEmpty() && assignedStaff.equalsIgnoreCase(staffId)));
+
+                            if ("STAFF_ADMIN".equalsIgnoreCase(userRole) || !staffName.isEmpty()) {
+                                if (!matchesStaff) continue;
+                            }
+
+                            if (!adminNames.contains(sa.getName().trim())) {
+                                adminNames.add(sa.getName().trim());
+                            }
+                        }
+                    }
+                }
+                setupSpinner(spHistAdmin, adminNames.toArray(new String[0]));
+            }
+
+            @Override
+            public void onError(Exception e) {
+                setupSpinner(spHistAdmin, new String[]{"All Admins"});
+            }
+        });
 
         // Check for Intent Extras
         boolean weeklyOnly = getIntent().getBooleanExtra("weeklyOnly", false);
@@ -170,7 +214,6 @@ public class StaffProgressHistory extends AppCompatActivity {
                         selectedDateStr = sdf.format(filterCalendar.getTime());
                         btnCustomDate.setText(selectedDateStr);
                         loadSubmissionsFromDatabase();
-                        applyFilters();
                     },
                     filterCalendar.get(Calendar.YEAR),
                     filterCalendar.get(Calendar.MONTH),
@@ -185,86 +228,176 @@ public class StaffProgressHistory extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         loadSubmissionsFromDatabase();
-        applyFilters();
     }
 
     private void loadSubmissionsFromDatabase() {
         allSubmissions.clear();
+        final int activeReqId = ++historyReqId;
 
         SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
         String todayKeyStr = keyFmt.format(filterCalendar.getTime());
         String todayFormatted = sdf.format(filterCalendar.getTime());
 
-        SharedPreferences prefs = getSharedPreferences("TodayActivityPrefs", MODE_PRIVATE);
-
-        if (preFilterStudentId != null && !preFilterStudentId.isEmpty()) {
-            StudentModel s = repository.getStudentByRegNo(preFilterStudentId);
-            if (s != null) {
-                DailyActivityModel dbModel = repository.getDailyActivity(s.getRegisterNumber(), todayKeyStr);
-                boolean isSub = (dbModel != null) || prefs.getBoolean("submitted_" + s.getRegisterNumber() + "_" + todayKeyStr, false);
-
-                String notes = dbModel != null && dbModel.getNotes() != null && !dbModel.getNotes().isEmpty() ? dbModel.getNotes() : prefs.getString("notes_" + s.getRegisterNumber() + "_" + todayKeyStr, "No activity document or description submitted for this date.");
-                String fileName = dbModel != null && dbModel.getFileName() != null && !dbModel.getFileName().isEmpty() ? dbModel.getFileName() : prefs.getString("file_name_" + s.getRegisterNumber() + "_" + todayKeyStr, "No File Uploaded");
-                String submitTime = dbModel != null && dbModel.getSubmitTime() != null && !dbModel.getSubmitTime().isEmpty() ? dbModel.getSubmitTime() : prefs.getString("submit_time_" + s.getRegisterNumber() + "_" + todayKeyStr, "Not Submitted");
-                String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "Aathi";
-
-                String fileType = isSub && !fileName.equals("No File Uploaded") ? (fileName.endsWith(".png") || fileName.endsWith(".jpg") ? "Image" : "PDF") : "None";
-
-                allSubmissions.add(new SubmissionModel(
-                        s.getName(), s.getRegisterNumber(), s.getDepartment(), s.getYear(), admin,
-                        todayFormatted, isSub ? submitTime : "Not Submitted",
-                        notes,
-                        fileType, isSub ? fileName : "No File Uploaded", "1.2 MB", isSub
-                ));
-            }
-            return;
+        SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+        String userRole = sessionPrefs.getString("logged_in_role", "");
+        String loggedInStaffName = sessionPrefs.getString("logged_in_staff_name", "");
+        String loggedInStaffId = sessionPrefs.getString("logged_in_staff_id", "");
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = sessionPrefs.getString("logged_in_user_name", "");
+        }
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = com.example.trackpoint.network.TokenManager.getInstance(this).getUserName();
         }
 
-        if (preFilterStudentName != null && !preFilterStudentName.isEmpty()) {
-            ArrayList<StudentModel> students = repository.getAllStudents();
-            for (StudentModel s : students) {
-                if (s.getName().equalsIgnoreCase(preFilterStudentName)) {
-                    DailyActivityModel dbModel = repository.getDailyActivity(s.getRegisterNumber(), todayKeyStr);
-                    boolean isSub = (dbModel != null) || prefs.getBoolean("submitted_" + s.getRegisterNumber() + "_" + todayKeyStr, false);
+        final String staffName = loggedInStaffName;
+        final String staffId = loggedInStaffId;
 
-                    String notes = dbModel != null && dbModel.getNotes() != null && !dbModel.getNotes().isEmpty() ? dbModel.getNotes() : prefs.getString("notes_" + s.getRegisterNumber() + "_" + todayKeyStr, "No activity document or description submitted for this date.");
-                    String fileName = dbModel != null && dbModel.getFileName() != null && !dbModel.getFileName().isEmpty() ? dbModel.getFileName() : prefs.getString("file_name_" + s.getRegisterNumber() + "_" + todayKeyStr, "No File Uploaded");
-                    String submitTime = dbModel != null && dbModel.getSubmitTime() != null && !dbModel.getSubmitTime().isEmpty() ? dbModel.getSubmitTime() : prefs.getString("submit_time_" + s.getRegisterNumber() + "_" + todayKeyStr, "Not Submitted");
-                    String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "Aathi";
+        TrackPointRepository cloudRepo = TrackPointRepository.getInstance(this);
 
-                    String fileType = isSub && !fileName.equals("No File Uploaded") ? (fileName.endsWith(".png") || fileName.endsWith(".jpg") ? "Image" : "PDF") : "None";
+        cloudRepo.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<StudentAdminDto>>() {
+            @Override
+            public void onSuccess(List<StudentAdminDto> studentAdmins) {
+                if (activeReqId != historyReqId) return;
 
-                    allSubmissions.add(new SubmissionModel(
-                            s.getName(), s.getRegisterNumber(), s.getDepartment(), s.getYear(), admin,
-                            todayFormatted, isSub ? submitTime : "Not Submitted",
-                            notes,
-                            fileType, isSub ? fileName : "No File Uploaded", "1.2 MB", isSub
-                    ));
-                    break;
+                List<String> assignedSaNamesAndIds = new ArrayList<>();
+                if (!staffName.isEmpty()) assignedSaNamesAndIds.add(staffName.toLowerCase());
+                if (!staffId.isEmpty()) assignedSaNamesAndIds.add(staffId.toLowerCase());
+
+                if (studentAdmins != null) {
+                    for (StudentAdminDto sa : studentAdmins) {
+                        String assignedStaff = sa.getAssignedStaffAdmin();
+                        if (assignedStaff != null && !assignedStaff.trim().isEmpty()) {
+                            if ((!staffName.isEmpty() && assignedStaff.equalsIgnoreCase(staffName))
+                                    || (!staffId.isEmpty() && assignedStaff.equalsIgnoreCase(staffId))) {
+                                if (sa.getName() != null && !sa.getName().trim().isEmpty()) {
+                                    assignedSaNamesAndIds.add(sa.getName().trim().toLowerCase());
+                                }
+                                if (sa.getAdminId() != null && !sa.getAdminId().trim().isEmpty()) {
+                                    assignedSaNamesAndIds.add(sa.getAdminId().trim().toLowerCase());
+                                }
+                            }
+                        }
+                    }
                 }
+
+                cloudRepo.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
+                    @Override
+                    public void onSuccess(List<StudentDto> studentList) {
+                        if (activeReqId != historyReqId) return;
+
+                        if (studentList == null || studentList.isEmpty()) {
+                            applyFilters();
+                            return;
+                        }
+
+                        List<StudentDto> targetStudents = new ArrayList<>();
+                        for (StudentDto s : studentList) {
+                            if (s.getName() == null) continue;
+
+                            if (preFilterStudentId != null && !preFilterStudentId.isEmpty()) {
+                                if (s.getRegisterNumber() != null && s.getRegisterNumber().equalsIgnoreCase(preFilterStudentId)) {
+                                    targetStudents.add(s);
+                                    break;
+                                }
+                            } else if (preFilterStudentName != null && !preFilterStudentName.isEmpty()) {
+                                if (s.getName().equalsIgnoreCase(preFilterStudentName)) {
+                                    targetStudents.add(s);
+                                    break;
+                                }
+                            } else if (filterAdminName != null && !filterAdminName.isEmpty()) {
+                                if (s.getAssignedAdmin() != null && s.getAssignedAdmin().equalsIgnoreCase(filterAdminName)) {
+                                    targetStudents.add(s);
+                                }
+                            } else if (!staffName.isEmpty()) {
+                                String assignedAdmin = s.getAssignedAdmin();
+                                boolean belongsToStaff = assignedAdmin != null && !assignedAdmin.trim().isEmpty()
+                                        && assignedSaNamesAndIds.contains(assignedAdmin.trim().toLowerCase());
+                                if (belongsToStaff) {
+                                    targetStudents.add(s);
+                                }
+                            } else {
+                                targetStudents.add(s);
+                            }
+                        }
+
+                        if (targetStudents.isEmpty()) {
+                            applyFilters();
+                            return;
+                        }
+
+                        final int[] processed = {0};
+
+                        for (StudentDto s : targetStudents) {
+                            final String regNo = s.getRegisterNumber() != null ? s.getRegisterNumber() : "REG";
+                            final String dept = s.getDepartment() != null ? s.getDepartment() : "CSE";
+                            final String yr = s.getYear() != null ? s.getYear() : "III Year";
+                            final String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "";
+
+                            cloudRepo.getDailyActivity(regNo, todayKeyStr, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                                @Override
+                                public void onSuccess(DailyActivityDto dbModel) {
+                                    if (activeReqId != historyReqId) return;
+
+                                    boolean isSub = (dbModel != null && ((dbModel.getFileName() != null && !dbModel.getFileName().isEmpty()) || (dbModel.getNotes() != null && !dbModel.getNotes().isEmpty())));
+                                    String notes = (dbModel != null && dbModel.getNotes() != null && !dbModel.getNotes().isEmpty()) ?
+                                            dbModel.getNotes() : "No activity document or description submitted for this date.";
+                                    String fileName = (dbModel != null && dbModel.getFileName() != null && !dbModel.getFileName().isEmpty()) ?
+                                            dbModel.getFileName() : "No File Uploaded";
+                                    String submitTime = (dbModel != null && dbModel.getSubmitTime() != null && !dbModel.getSubmitTime().isEmpty()) ?
+                                            dbModel.getSubmitTime() : "Not Submitted";
+                                    String fileUrl = (dbModel != null && dbModel.getFileUrl() != null) ? dbModel.getFileUrl() : "";
+                                    String staffRemark = dbModel != null ? dbModel.getStaffRemark() : "";
+                                    String studentAdminRemark = dbModel != null ? dbModel.getStudentAdminRemark() : "";
+
+                                    String fileType = isSub && !fileName.equals("No File Uploaded") ?
+                                            (fileName.endsWith(".png") || fileName.endsWith(".jpg") ? "Image" : "PDF") : "None";
+
+                                    allSubmissions.add(new SubmissionModel(
+                                            s.getName(), regNo, dept, yr, admin,
+                                            todayKeyStr, isSub ? submitTime : "Not Submitted",
+                                            notes, fileType, fileName, "1.2 MB", fileUrl, isSub,
+                                            staffRemark, studentAdminRemark
+                                    ));
+
+                                    processed[0]++;
+                                    if (processed[0] == targetStudents.size()) {
+                                        applyFilters();
+                                    }
+                                }
+
+                                @Override
+                                public void onError(Exception e) {
+                                    if (activeReqId != historyReqId) return;
+
+                                    allSubmissions.add(new SubmissionModel(
+                                            s.getName(), regNo, dept, yr, admin,
+                                            todayKeyStr, "Not Submitted",
+                                            "No activity document or description submitted for this date.",
+                                            "None", "No File Uploaded", "0 KB", "", false,
+                                            "", ""
+                                    ));
+
+                                    processed[0]++;
+                                    if (processed[0] == targetStudents.size()) {
+                                        applyFilters();
+                                    }
+                                }
+                            });
+                        }
+                    }
+
+                    @Override
+                    public void onError(Exception e) {
+                        applyFilters();
+                    }
+                });
             }
-            return;
-        }
 
-        ArrayList<StudentModel> students = repository.searchAndFilterStudentsForAdmin("", "All Departments", "All Years", filterAdminName);
-        for (StudentModel s : students) {
-            DailyActivityModel dbModel = repository.getDailyActivity(s.getRegisterNumber(), todayKeyStr);
-            boolean isSub = (dbModel != null) || prefs.getBoolean("submitted_" + s.getRegisterNumber() + "_" + todayKeyStr, false);
-
-            String notes = dbModel != null && dbModel.getNotes() != null && !dbModel.getNotes().isEmpty() ? dbModel.getNotes() : prefs.getString("notes_" + s.getRegisterNumber() + "_" + todayKeyStr, "No activity document or description submitted for this date.");
-            String fileName = dbModel != null && dbModel.getFileName() != null && !dbModel.getFileName().isEmpty() ? dbModel.getFileName() : prefs.getString("file_name_" + s.getRegisterNumber() + "_" + todayKeyStr, "No File Uploaded");
-            String submitTime = dbModel != null && dbModel.getSubmitTime() != null && !dbModel.getSubmitTime().isEmpty() ? dbModel.getSubmitTime() : prefs.getString("submit_time_" + s.getRegisterNumber() + "_" + todayKeyStr, "Not Submitted");
-            String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "Aathi";
-
-            String fileType = isSub && !fileName.equals("No File Uploaded") ? (fileName.endsWith(".png") || fileName.endsWith(".jpg") ? "Image" : "PDF") : "None";
-
-            allSubmissions.add(new SubmissionModel(
-                    s.getName(), s.getRegisterNumber(), s.getDepartment(), s.getYear(), admin,
-                    todayFormatted, isSub ? submitTime : "Not Submitted",
-                    notes,
-                    fileType, isSub ? fileName : "No File Uploaded", "1.2 MB", isSub
-            ));
-        }
+            @Override
+            public void onError(Exception e) {
+                applyFilters();
+            }
+        });
     }
 
     private void setupSpinner(Spinner spinner, String[] items) {
@@ -279,7 +412,11 @@ public class StaffProgressHistory extends AppCompatActivity {
 
         String query = searchSubmission.getText().toString().toLowerCase().trim();
         String selectedAdmin = (spHistAdmin != null && spHistAdmin.getVisibility() == View.VISIBLE && spHistAdmin.getSelectedItem() != null)
-                ? spHistAdmin.getSelectedItem().toString() : "All Admins";
+                ? spHistAdmin.getSelectedItem().toString() : "All Student Admins";
+
+        if (tvProgressResultsTitle != null) {
+            tvProgressResultsTitle.setText("Uploads for " + (selectedDateStr != null && !selectedDateStr.isEmpty() ? selectedDateStr : "Selected Date"));
+        }
 
         int cardCount = 0;
 
@@ -292,7 +429,7 @@ public class StaffProgressHistory extends AppCompatActivity {
                 continue;
             }
 
-            if (!selectedAdmin.equals("All Admins") && !sub.assignedAdmin.equalsIgnoreCase(selectedAdmin)) {
+            if (!selectedAdmin.equalsIgnoreCase("All Student Admins") && !selectedAdmin.equalsIgnoreCase("All Admins") && !sub.assignedAdmin.equalsIgnoreCase(selectedAdmin)) {
                 continue;
             }
 
@@ -325,67 +462,81 @@ public class StaffProgressHistory extends AppCompatActivity {
     }
 
     private void addSubmissionCard(SubmissionModel sub) {
-        LinearLayout card = new LinearLayout(this);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        params.setMargins(0, 0, 0, dpToPx(12));
-        card.setLayoutParams(params);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.action_card);
-        card.setElevation(dpToPx(2));
-        card.setPadding(dpToPx(14), dpToPx(14), dpToPx(14), dpToPx(14));
+        View card = LayoutInflater.from(this).inflate(R.layout.item_report_card, historyListContainer, false);
 
-        LinearLayout headerRow = new LinearLayout(this);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tvDate = card.findViewById(R.id.tvReportCardDate);
+        TextView tvTime = card.findViewById(R.id.tvReportCardTime);
 
-        ImageView avatar = new ImageView(this);
-        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dpToPx(40), dpToPx(40));
-        avatar.setLayoutParams(avatarParams);
-        avatar.setPadding(dpToPx(8), dpToPx(8), dpToPx(8), dpToPx(8));
-        avatar.setImageResource(R.drawable.profile_symbol);
-        avatar.setColorFilter(purple);
-        avatar.setBackgroundResource(R.drawable.card_purple);
+        LinearLayout layoutBadge = card.findViewById(R.id.layoutReportBadge);
+        ImageView imgBadgeIcon = card.findViewById(R.id.imgReportBadgeIcon);
+        TextView tvBadgeText = card.findViewById(R.id.tvReportBadgeText);
 
-        LinearLayout infoCol = new LinearLayout(this);
-        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        infoCol.setLayoutParams(infoParams);
-        infoCol.setOrientation(LinearLayout.VERTICAL);
-        infoCol.setPadding(dpToPx(10), 0, 0, 0);
+        TextView tvDocName = card.findViewById(R.id.tvReportDocName);
+        TextView tvNotes = card.findViewById(R.id.tvReportNotes);
 
-        TextView tvName = new TextView(this);
-        tvName.setText(sub.studentName);
-        tvName.setTypeface(null, Typeface.BOLD);
-        tvName.setTextSize(15);
-        tvName.setTextColor(Color.parseColor("#18233F"));
+        LinearLayout layoutStaffRemark = card.findViewById(R.id.layoutStaffRemarkSection);
+        TextView tvStaffRemark = card.findViewById(R.id.tvStaffRemark);
 
-        TextView tvSub = new TextView(this);
-        tvSub.setText(sub.regId + " • " + sub.dept + " (" + sub.year + ")");
-        tvSub.setTextSize(12);
-        tvSub.setTextColor(Color.parseColor("#68738A"));
+        LinearLayout layoutStudentAdminRemark = card.findViewById(R.id.layoutStudentAdminRemarkSection);
+        TextView tvStudentAdminRemark = card.findViewById(R.id.tvStudentAdminRemark);
 
-        infoCol.addView(tvName);
-        infoCol.addView(tvSub);
+        if (tvDate != null) {
+            tvDate.setText("👤 " + sub.studentName);
+        }
+        if (tvTime != null) {
+            tvTime.setText(sub.regId);
+        }
 
-        TextView tvDate = new TextView(this);
-        tvDate.setText(sub.dateLabel);
-        tvDate.setTextSize(11);
-        tvDate.setTextColor(Color.parseColor("#68738A"));
+        if (sub.isSubmitted) {
+            if (layoutBadge != null) layoutBadge.setBackgroundResource(R.drawable.card_green);
+            if (imgBadgeIcon != null) {
+                imgBadgeIcon.setImageResource(R.drawable.check_circle_symbol);
+                imgBadgeIcon.setColorFilter(Color.parseColor("#10B23E"));
+            }
+            if (tvBadgeText != null) {
+                tvBadgeText.setText("Submitted");
+                tvBadgeText.setTextColor(Color.parseColor("#10B23E"));
+            }
+            if (tvDocName != null) {
+                String fName = sub.fileName != null && !sub.fileName.isEmpty() ? sub.fileName : "Document Uploaded";
+                tvDocName.setText("📄 " + fName);
+                tvDocName.setTextColor(Color.parseColor("#18233F"));
+            }
+        } else {
+            if (layoutBadge != null) layoutBadge.setBackgroundResource(R.drawable.card_yellow);
+            if (imgBadgeIcon != null) {
+                imgBadgeIcon.setImageResource(R.drawable.pending_symbol);
+                imgBadgeIcon.setColorFilter(Color.parseColor("#D97706"));
+            }
+            if (tvBadgeText != null) {
+                tvBadgeText.setText("Not Submitted");
+                tvBadgeText.setTextColor(Color.parseColor("#D97706"));
+            }
+            if (tvDocName != null) {
+                String fName = sub.fileName != null && !sub.fileName.isEmpty() ? sub.fileName : "No File Uploaded";
+                tvDocName.setText("⚠️ " + fName);
+                tvDocName.setTextColor(Color.parseColor("#68738A"));
+            }
+        }
 
-        headerRow.addView(avatar);
-        headerRow.addView(infoCol);
-        headerRow.addView(tvDate);
+        if (tvNotes != null) {
+            String noteText = sub.notes != null && !sub.notes.trim().isEmpty() ? sub.notes.trim() : "No description provided";
+            tvNotes.setText(noteText);
+        }
 
-        TextView tvNotes = new TextView(this);
-        tvNotes.setText(sub.notes);
-        tvNotes.setTextSize(13);
-        tvNotes.setTextColor(Color.parseColor("#18233F"));
-        tvNotes.setPadding(0, dpToPx(10), 0, dpToPx(10));
+        if (sub.staffRemark != null && !sub.staffRemark.trim().isEmpty()) {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.VISIBLE);
+            if (tvStaffRemark != null) tvStaffRemark.setText(sub.staffRemark.trim());
+        } else {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.GONE);
+        }
 
-        card.addView(headerRow);
-        card.addView(tvNotes);
+        if (sub.studentAdminRemark != null && !sub.studentAdminRemark.trim().isEmpty()) {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.VISIBLE);
+            if (tvStudentAdminRemark != null) tvStudentAdminRemark.setText(sub.studentAdminRemark.trim());
+        } else {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.GONE);
+        }
 
         card.setOnClickListener(v -> {
             Intent intent = new Intent(StaffProgressHistory.this, StaffSubmissionDetails.class);
@@ -395,6 +546,8 @@ public class StaffProgressHistory extends AppCompatActivity {
             intent.putExtra("year", sub.year);
             intent.putExtra("assignedAdmin", sub.assignedAdmin);
             intent.putExtra("submittedDate", sub.dateLabel);
+            intent.putExtra("dateKey", sub.formattedDate);
+            intent.putExtra("fileUrl", sub.fileUrl);
             intent.putExtra("notes", sub.notes);
             intent.putExtra("fileName", sub.fileName);
             intent.putExtra("fileSize", sub.fileSize);

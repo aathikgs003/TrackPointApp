@@ -144,6 +144,44 @@
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp" />
 
+            <!-- Assign Under Staff Admin -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Assign Under Staff Admin *"
+                android:textColor="#26334D"
+                android:textStyle="bold"
+                android:textSize="13sp" />
+
+            <Spinner
+                android:id="@+id/spAssignedStaffAdmin"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/input_box"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
+            <!-- Day of Class -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Day of Class *"
+                android:textColor="#26334D"
+                android:textStyle="bold"
+                android:textSize="13sp" />
+
+            <Spinner
+                android:id="@+id/spClassDay"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/input_box"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp" />
+
             <!-- Email -->
             <TextView
                 android:layout_width="wrap_content"

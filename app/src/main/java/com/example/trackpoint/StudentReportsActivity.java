@@ -33,7 +33,7 @@ public class StudentReportsActivity extends AppCompatActivity {
     boolean isFilterBySingleDate = true;
 
     TrackPointRepository repository;
-    String loggedInRegNo = "CSE22CS001";
+    String loggedInRegNo = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,7 +43,7 @@ public class StudentReportsActivity extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         btnBack = findViewById(R.id.btnBack);
         tvFilterDate = findViewById(R.id.tvFilterDate);
@@ -153,18 +153,21 @@ public class StudentReportsActivity extends AppCompatActivity {
                         String notes = activity.getNotes() != null ? activity.getNotes() : "No description provided";
                         String submitTime = activity.getSubmitTime() != null ? activity.getSubmitTime() : "Submitted Today";
 
+                        String staffRemark = activity.getStaffRemark();
+                        String studentAdminRemark = activity.getStudentAdminRemark();
+
                         layoutReportContent.removeAllViews();
-                        layoutReportContent.addView(createReportCardView(dateDisplay, fileName, notes, submitTime, true));
+                        layoutReportContent.addView(createReportCardView(dateDisplay, fileName, notes, submitTime, true, staffRemark, studentAdminRemark, activity));
                     } else {
                         layoutReportContent.removeAllViews();
-                        layoutReportContent.addView(createReportCardView(dateDisplay, "No File Uploaded", "No activity document or description was submitted for this date.", "Not Submitted", false));
+                        layoutReportContent.addView(createReportCardView(dateDisplay, "No File Uploaded", "No activity document or description was submitted for this date.", "Not Submitted", false, "", "", null));
                     }
                 }
 
                 @Override
                 public void onError(Exception e) {
                     layoutReportContent.removeAllViews();
-                    layoutReportContent.addView(createReportCardView(dateDisplay, "No File Uploaded", "No activity document or description was submitted for this date.", "Not Submitted", false));
+                    layoutReportContent.addView(createReportCardView(dateDisplay, "No File Uploaded", "No activity document or description was submitted for this date.", "Not Submitted", false, "", "", null));
                 }
             });
         } else {
@@ -179,24 +182,26 @@ public class StudentReportsActivity extends AppCompatActivity {
                             String fileName = act.getFileName() != null && !act.getFileName().isEmpty() ? act.getFileName() : "Document Uploaded";
                             String notes = act.getNotes() != null ? act.getNotes() : "No description provided";
                             String submitTime = act.getSubmitTime() != null ? act.getSubmitTime() : "Submitted Today";
+                            String staffRemark = act.getStaffRemark();
+                            String studentAdminRemark = act.getStudentAdminRemark();
 
-                            layoutReportContent.addView(createReportCardView(dateStr, fileName, notes, submitTime, true));
+                            layoutReportContent.addView(createReportCardView(dateStr, fileName, notes, submitTime, true, staffRemark, studentAdminRemark, act));
                         }
                     } else {
-                        layoutReportContent.addView(createReportCardView("All History", "No Submissions Found", "No activity documents have been submitted yet.", "No Data", false));
+                        layoutReportContent.addView(createReportCardView("All History", "No Submissions Found", "No activity documents have been submitted yet.", "No Data", false, "", "", null));
                     }
                 }
 
                 @Override
                 public void onError(Exception e) {
                     layoutReportContent.removeAllViews();
-                    layoutReportContent.addView(createReportCardView("All History", "No Submissions Found", "No activity documents have been submitted yet.", "No Data", false));
+                    layoutReportContent.addView(createReportCardView("All History", "No Submissions Found", "No activity documents have been submitted yet.", "No Data", false, "", "", null));
                 }
             });
         }
     }
 
-    private View createReportCardView(String dateStr, String fileName, String notesStr, String timeStr, boolean isVerified) {
+    private View createReportCardView(String dateStr, String fileName, String notesStr, String timeStr, boolean isVerified, String staffRemark, String studentAdminRemark, DailyActivityDto activity) {
         View card = LayoutInflater.from(this).inflate(R.layout.item_report_card, layoutReportContent, false);
 
         TextView tvDate = card.findViewById(R.id.tvReportCardDate);
@@ -209,6 +214,12 @@ public class StudentReportsActivity extends AppCompatActivity {
         TextView tvDocName = card.findViewById(R.id.tvReportDocName);
         TextView tvNotes = card.findViewById(R.id.tvReportNotes);
 
+        LinearLayout layoutStaffRemark = card.findViewById(R.id.layoutStaffRemarkSection);
+        TextView tvStaffRemark = card.findViewById(R.id.tvStaffRemark);
+
+        LinearLayout layoutStudentAdminRemark = card.findViewById(R.id.layoutStudentAdminRemarkSection);
+        TextView tvStudentAdminRemark = card.findViewById(R.id.tvStudentAdminRemark);
+
         if (tvDate != null) tvDate.setText(dateStr);
         if (tvTime != null) tvTime.setText(timeStr);
 
@@ -219,12 +230,13 @@ public class StudentReportsActivity extends AppCompatActivity {
                 imgBadgeIcon.setColorFilter(Color.parseColor("#10B23E"));
             }
             if (tvBadgeText != null) {
-                tvBadgeText.setText("Verified Processing");
+                tvBadgeText.setText("Submitted");
                 tvBadgeText.setTextColor(Color.parseColor("#10B23E"));
             }
             if (tvDocName != null) {
                 tvDocName.setText("📄 " + fileName);
                 tvDocName.setTextColor(Color.parseColor("#18233F"));
+                tvDocName.setVisibility(View.VISIBLE);
             }
         } else {
             if (layoutBadge != null) layoutBadge.setBackgroundResource(R.drawable.card_yellow);
@@ -239,13 +251,63 @@ public class StudentReportsActivity extends AppCompatActivity {
             if (tvDocName != null) {
                 tvDocName.setText("⚠️ " + fileName);
                 tvDocName.setTextColor(Color.parseColor("#68738A"));
+                tvDocName.setVisibility(View.VISIBLE);
             }
         }
 
         if (tvNotes != null) {
             tvNotes.setText(notesStr.isEmpty() ? "No description provided" : notesStr);
+            tvNotes.setVisibility(View.VISIBLE);
+        }
+
+        // Remarks display
+        if (staffRemark != null && !staffRemark.trim().isEmpty()) {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.VISIBLE);
+            if (tvStaffRemark != null) tvStaffRemark.setText(staffRemark.trim());
+        } else {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.GONE);
+        }
+
+        if (studentAdminRemark != null && !studentAdminRemark.trim().isEmpty()) {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.VISIBLE);
+            if (tvStudentAdminRemark != null) tvStudentAdminRemark.setText(studentAdminRemark.trim());
+        } else {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.GONE);
+        }
+
+        if (isVerified) {
+            View.OnClickListener cardClickListener = v -> {
+                android.util.Log.i("StudentReportsActivity", "Report card clicked for date: " + dateStr + " | act: " + (activity != null ? activity.getDateKey() : "null"));
+                android.content.Intent intent = new android.content.Intent(StudentReportsActivity.this, StaffFileViewer.class);
+                intent.putExtra("regId", loggedInRegNo);
+                if (activity != null) {
+                    intent.putExtra("dateKey", activity.getDateKey());
+                    intent.putExtra("fileName", activity.getFileName());
+                    intent.putExtra("fileUrl", activity.getFileUrl());
+                    intent.putExtra("notes", activity.getNotes());
+                    intent.putExtra("fileType", (activity.getFileName() != null && activity.getFileName().toLowerCase().endsWith(".pdf")) ? "PDF" : "Image");
+                } else {
+                    intent.putExtra("fileName", fileName);
+                    intent.putExtra("notes", notesStr);
+                    intent.putExtra("fileType", (fileName != null && fileName.toLowerCase().endsWith(".pdf")) ? "PDF" : "Image");
+                }
+                startActivity(intent);
+            };
+
+            setClickListenerRecursively(card, cardClickListener);
         }
 
         return card;
+    }
+
+    private void setClickListenerRecursively(View view, View.OnClickListener listener) {
+        if (view == null) return;
+        view.setOnClickListener(listener);
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setClickListenerRecursively(group.getChildAt(i), listener);
+            }
+        }
     }
 }

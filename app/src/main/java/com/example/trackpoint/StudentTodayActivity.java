@@ -40,7 +40,7 @@ public class StudentTodayActivity extends AppCompatActivity {
     String todayDateDisplay;
 
     TrackPointRepository repository;
-    String loggedInRegNo = "CSE22CS001";
+    String loggedInRegNo = "";
     String currentFileKey = "";
     String currentFileName = "";
 
@@ -76,7 +76,7 @@ public class StudentTodayActivity extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         btnBack = findViewById(R.id.btnBack);
         tvCurrentDate = findViewById(R.id.tvCurrentDate);
@@ -137,7 +137,7 @@ public class StudentTodayActivity extends AppCompatActivity {
 
     private void loadSubmissionState() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         // Fetch live activity from Neon PostgreSQL database
         repository.getDailyActivity(loggedInRegNo, todayDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
@@ -153,6 +153,29 @@ public class StudentTodayActivity extends AppCompatActivity {
                     if (tvSubmittedFileName != null) tvSubmittedFileName.setText("📄 " + currentFileName);
                     if (tvSubmittedTime != null) tvSubmittedTime.setText(submitTime);
                     if (tvSubmittedNotes != null) tvSubmittedNotes.setText(notes.isEmpty() ? "No description added" : notes);
+
+                    View layoutStaffRemark = findViewById(R.id.layoutTodayStaffRemarkSection);
+                    TextView tvStaffRemark = findViewById(R.id.tvTodayStaffRemark);
+
+                    View layoutStudentAdminRemark = findViewById(R.id.layoutTodayStudentAdminRemarkSection);
+                    TextView tvStudentAdminRemark = findViewById(R.id.tvTodayStudentAdminRemark);
+
+                    String staffRemark = activity.getStaffRemark();
+                    String studentAdminRemark = activity.getStudentAdminRemark();
+
+                    if (staffRemark != null && !staffRemark.trim().isEmpty()) {
+                        if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.VISIBLE);
+                        if (tvStaffRemark != null) tvStaffRemark.setText(staffRemark.trim());
+                    } else {
+                        if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.GONE);
+                    }
+
+                    if (studentAdminRemark != null && !studentAdminRemark.trim().isEmpty()) {
+                        if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.VISIBLE);
+                        if (tvStudentAdminRemark != null) tvStudentAdminRemark.setText(studentAdminRemark.trim());
+                    } else {
+                        if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.GONE);
+                    }
 
                     if (layoutSubmittedView != null) layoutSubmittedView.setVisibility(View.VISIBLE);
                     if (layoutUploadForm != null) layoutUploadForm.setVisibility(View.GONE);
@@ -182,31 +205,40 @@ public class StudentTodayActivity extends AppCompatActivity {
         }
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         SimpleDateFormat timeFmt = new SimpleDateFormat("hh:mm a", Locale.getDefault());
         String timeStr = "Submitted at " + timeFmt.format(new Date());
 
-        if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(false);
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.CREATE,
+                "Confirm Activity Submission",
+                "Are you sure you want to submit today's activity report?",
+                "Submit Activity",
+                () -> {
+                    if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(false);
 
-        // Submit via TrackPointRepository (uploads file to B2 S3 and saves record to Neon)
-        repository.submitDailyActivity(this, selectedFileUri, loggedInRegNo, todayDateKey, notes, timeStr, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
-            @Override
-            public void onSuccess(DailyActivityDto result) {
-                if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(true);
-                Toast.makeText(StudentTodayActivity.this, "Today's activity saved to Neon PostgreSQL & Backblaze B2 S3!", Toast.LENGTH_LONG).show();
-                selectedFileUri = null;
-                if (etActivityNotes != null) etActivityNotes.setText("");
-                if (layoutSelectedFile != null) layoutSelectedFile.setVisibility(View.GONE);
-                loadSubmissionState();
-            }
+                    // Submit via TrackPointRepository (uploads file to B2 S3 and saves record to Neon)
+                    repository.submitDailyActivity(StudentTodayActivity.this, selectedFileUri, loggedInRegNo, todayDateKey, notes, timeStr, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                        @Override
+                        public void onSuccess(DailyActivityDto result) {
+                            if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(true);
+                            Toast.makeText(StudentTodayActivity.this, "Today's activity saved to Neon PostgreSQL & Backblaze B2 S3!", Toast.LENGTH_LONG).show();
+                            selectedFileUri = null;
+                            if (etActivityNotes != null) etActivityNotes.setText("");
+                            if (layoutSelectedFile != null) layoutSelectedFile.setVisibility(View.GONE);
+                            loadSubmissionState();
+                        }
 
-            @Override
-            public void onError(Exception e) {
-                if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(true);
-                Toast.makeText(StudentTodayActivity.this, "Failed to submit activity: " + (e != null ? e.getMessage() : "Network error"), Toast.LENGTH_LONG).show();
-            }
-        });
+                        @Override
+                        public void onError(Exception e) {
+                            if (btnSubmitActivity != null) btnSubmitActivity.setEnabled(true);
+                            Toast.makeText(StudentTodayActivity.this, "Failed to submit activity: " + (e != null ? e.getMessage() : "Network error"), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+        );
     }
 
     private void prepareEditMode() {
@@ -228,17 +260,19 @@ public class StudentTodayActivity extends AppCompatActivity {
     }
 
     private void showDeleteConfirmationDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Delete Activity")
-                .setMessage("Are you sure you want to delete today's activity submission from Neon PostgreSQL & Backblaze B2?")
-                .setPositiveButton("Yes, Delete", (dialog, which) -> deleteTodayActivity())
-                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
-                .show();
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.DELETE,
+                "Confirm Delete Activity",
+                "Are you sure you want to delete today's activity submission from Neon PostgreSQL & Backblaze B2?",
+                "Delete Activity",
+                this::deleteTodayActivity
+        );
     }
 
     private void deleteTodayActivity() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         if (btnDeleteSubmission != null) btnDeleteSubmission.setEnabled(false);
 

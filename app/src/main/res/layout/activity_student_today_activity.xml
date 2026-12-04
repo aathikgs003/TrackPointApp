@@ -186,10 +186,66 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:layout_marginBottom="18dp"
+                    android:layout_marginBottom="12dp"
                     android:text="Completed Java loops activity assignment."
                     android:textColor="#18233F"
                     android:textSize="14sp"/>
+
+                <!-- STAFF ADMIN REMARKS -->
+                <LinearLayout
+                    android:id="@+id/layoutTodayStaffRemarkSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginBottom="10dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Staff Admin Remarks"
+                        android:textColor="#68738A"
+                        android:textSize="12sp"/>
+
+                    <TextView
+                        android:id="@+id/tvTodayStaffRemark"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="#F5F3FF"
+                        android:padding="10dp"
+                        android:textColor="#18233F"
+                        android:textSize="13sp"/>
+
+                </LinearLayout>
+
+                <!-- STUDENT ADMIN REMARKS -->
+                <LinearLayout
+                    android:id="@+id/layoutTodayStudentAdminRemarkSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginBottom="18dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Student Admin Remarks"
+                        android:textColor="#68738A"
+                        android:textSize="12sp"/>
+
+                    <TextView
+                        android:id="@+id/tvTodayStudentAdminRemark"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="#F5F3FF"
+                        android:padding="10dp"
+                        android:textColor="#18233F"
+                        android:textSize="13sp"/>
+
+                </LinearLayout>
 
                 <!-- ACTION BUTTONS: EDIT & DELETE -->
                 <LinearLayout

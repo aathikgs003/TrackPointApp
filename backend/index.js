@@ -32,7 +32,9 @@ dns.lookup = function(hostname, options, callback) {
 
 const express = require('express');
 const cors = require('cors');
-const { Pool } = require('pg');
+const { Pool, neonConfig } = require('@neondatabase/serverless');
+const ws = require('ws');
+neonConfig.webSocketConstructor = ws;
 const multer = require('multer');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -124,7 +126,11 @@ const pool = new Pool({
 });
 
 pool.on('error', (err, client) => {
-  console.error('[-] Unexpected Neon PostgreSQL Pool Error:', err.message);
+  if (err && err.message && err.message.includes('Connection terminated unexpectedly')) {
+    // Suppress benign Neon WebSocket idle client recycling log
+    return;
+  }
+  console.warn('[!] Neon PostgreSQL Pool Notice:', err.message);
 });
 
 pool.connect((err, client, release) => {
@@ -197,10 +203,50 @@ async function initTables() {
         updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
 
+      CREATE TABLE IF NOT EXISTS daily_activities (
+        id BIGSERIAL PRIMARY KEY,
+        register_number VARCHAR(255) NOT NULL,
+        date_key VARCHAR(50) NOT NULL,
+        file_name TEXT DEFAULT '',
+        file_key TEXT DEFAULT '',
+        file_url TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        submit_time VARCHAR(100) DEFAULT '',
+        status VARCHAR(50) DEFAULT 'Submitted',
+        staff_remark TEXT DEFAULT '',
+        student_admin_remark TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(register_number, date_key)
+      );
+
+      ALTER TABLE daily_activities ADD COLUMN IF NOT EXISTS staff_remark TEXT DEFAULT '';
+      ALTER TABLE daily_activities ADD COLUMN IF NOT EXISTS student_admin_remark TEXT DEFAULT '';
+
+      CREATE TABLE IF NOT EXISTS leave_requests (
+        id BIGSERIAL PRIMARY KEY,
+        register_number VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) DEFAULT '',
+        assigned_admin VARCHAR(255) DEFAULT '',
+        leave_date DATE NOT NULL,
+        reason TEXT NOT NULL,
+        status VARCHAR(50) DEFAULT 'PENDING',
+        admin_remark TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(register_number, leave_date)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_user_device_tokens_user_id ON user_device_tokens(user_id);
       CREATE INDEX IF NOT EXISTS idx_user_device_tokens_fcm_token ON user_device_tokens(fcm_token);
+      CREATE INDEX IF NOT EXISTS idx_leave_requests_reg_no ON leave_requests(register_number);
+      CREATE INDEX IF NOT EXISTS idx_leave_requests_assigned_admin ON leave_requests(assigned_admin);
+
+      ALTER TABLE scheduled_notification_logs ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE;
+      UPDATE scheduled_notification_logs SET is_read = TRUE WHERE is_read IS FALSE AND sent_at < NOW() - INTERVAL '1 minute';
+      CREATE INDEX IF NOT EXISTS idx_sched_notif_user_role_read ON scheduled_notification_logs(LOWER(target_user_id), target_role, is_read);
     `);
-    console.log('[+] Database tables initialized (announcements, refresh_tokens, user_device_tokens)');
+    console.log('[+] Database tables initialized (announcements, refresh_tokens, user_device_tokens, daily_activities, leave_requests, scheduled_notification_logs)');
   } catch (err) {
     console.error('[-] Error initializing database tables:', err.message);
   }
@@ -542,8 +588,13 @@ app.post('/api/auth/refresh', async (req, res) => {
     // Revoke old refresh token (Rotation)
     await pool.query('UPDATE refresh_tokens SET revoked = TRUE WHERE id = $1', [storedToken.id]);
 
-    // Issue new token pair
-    const payload = { userId: decoded.userId, role: decoded.role };
+    // Issue new token pair preserving user identity claims
+    const payload = {
+      userId: decoded.userId,
+      role: decoded.role,
+      name: decoded.name || '',
+      email: decoded.email || ''
+    };
     const newAccessToken = generateAccessToken(payload);
     const newRefreshToken = generateRefreshToken(payload);
 
@@ -691,7 +742,28 @@ app.get('/api/students', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF
 
 app.get('/api/students/:regNo', authenticateToken, checkStudentAccess, async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM students WHERE LOWER(register_number) = LOWER($1) OR LOWER(email) = LOWER($1)', [req.params.regNo]);
+    const query = `
+      SELECT
+        s.*,
+        sa.name AS assigned_admin_name,
+        sa.admin_id AS assigned_admin_id,
+        sa.assigned_staff_admin AS student_admin_assigned_staff,
+        st.name AS assigned_staff_admin_name,
+        st.staff_id AS assigned_staff_admin_id
+      FROM students s
+      LEFT JOIN student_admins sa ON (
+        LOWER(s.assigned_admin) = LOWER(sa.admin_id)
+        OR LOWER(s.assigned_admin) = LOWER(sa.name)
+        OR LOWER(s.assigned_admin) = LOWER(sa.email)
+      )
+      LEFT JOIN staff_admins st ON (
+        LOWER(sa.assigned_staff_admin) = LOWER(st.staff_id)
+        OR LOWER(sa.assigned_staff_admin) = LOWER(st.name)
+        OR LOWER(sa.assigned_staff_admin) = LOWER(st.email)
+      )
+      WHERE LOWER(s.register_number) = LOWER($1) OR LOWER(s.email) = LOWER($1);
+    `;
+    const result = await pool.query(query, [req.params.regNo]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Student not found' });
     res.json(sanitizeUser(result.rows[0]));
   } catch (err) {
@@ -760,7 +832,7 @@ app.delete('/api/students/:regNo', authenticateToken, authorizeRoles('SUPER_ADMI
 // =============================================================================
 // 3. STUDENT ADMINS ROUTES
 // =============================================================================
-app.get('/api/student-admins', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+app.get('/api/student-admins', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN', 'STUDENT'), async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM student_admins ORDER BY name ASC');
     res.json(sanitizeUser(result.rows));
@@ -769,9 +841,22 @@ app.get('/api/student-admins', authenticateToken, authorizeRoles('SUPER_ADMIN', 
   }
 });
 
-app.get('/api/student-admins/:adminId', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN'), async (req, res) => {
+app.get('/api/student-admins/:adminId', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN', 'STUDENT'), async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM student_admins WHERE LOWER(admin_id) = LOWER($1) OR LOWER(email) = LOWER($1)', [req.params.adminId]);
+    const query = `
+      SELECT
+        sa.*,
+        st.name AS assigned_staff_admin_name,
+        st.staff_id AS assigned_staff_admin_id
+      FROM student_admins sa
+      LEFT JOIN staff_admins st ON (
+        LOWER(sa.assigned_staff_admin) = LOWER(st.staff_id)
+        OR LOWER(sa.assigned_staff_admin) = LOWER(st.name)
+        OR LOWER(sa.assigned_staff_admin) = LOWER(st.email)
+      )
+      WHERE LOWER(sa.admin_id) = LOWER($1) OR LOWER(sa.email) = LOWER($1) OR LOWER(sa.name) = LOWER($1);
+    `;
+    const result = await pool.query(query, [req.params.adminId]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Student Admin not found' });
     res.json(sanitizeUser(result.rows[0]));
   } catch (err) {
@@ -854,7 +939,7 @@ app.delete('/api/student-admins/:adminId', authenticateToken, authorizeRoles('SU
 // =============================================================================
 // 4. STAFF ADMINS ROUTES
 // =============================================================================
-app.get('/api/staff-admins', authenticateToken, authorizeRoles('SUPER_ADMIN'), async (req, res) => {
+app.get('/api/staff-admins', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN', 'STUDENT'), async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM staff_admins ORDER BY name ASC');
     res.json(sanitizeUser(result.rows));
@@ -863,9 +948,9 @@ app.get('/api/staff-admins', authenticateToken, authorizeRoles('SUPER_ADMIN'), a
   }
 });
 
-app.get('/api/staff-admins/:idOrEmail', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+app.get('/api/staff-admins/:idOrEmail', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN', 'STUDENT'), async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM staff_admins WHERE LOWER(staff_id) = LOWER($1) OR LOWER(email) = LOWER($1)', [req.params.idOrEmail]);
+    const result = await pool.query('SELECT * FROM staff_admins WHERE LOWER(staff_id) = LOWER($1) OR LOWER(email) = LOWER($1) OR LOWER(name) = LOWER($1)', [req.params.idOrEmail]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Staff Admin not found' });
     res.json(sanitizeUser(result.rows[0]));
   } catch (err) {
@@ -1066,6 +1151,175 @@ app.post('/api/attendance/batch', authenticateToken, authorizeRoles('SUPER_ADMIN
   }
 });
 
+app.get('/api/attendance/summary', authenticateToken, async (req, res) => {
+  try {
+    const { userId, role, name, email } = req.user;
+    const cleanUserId = (userId || '').trim().toLowerCase();
+    const cleanName = (name || '').trim().toLowerCase();
+    const cleanEmail = (email || '').trim().toLowerCase();
+
+    // Determine target dateKey (defaults to today's date formatted as yyyy_MM_dd)
+    let activeDateKey = req.query.dateKey || req.query.date_key;
+    if (!activeDateKey || typeof activeDateKey !== 'string' || !activeDateKey.trim()) {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      activeDateKey = `${year}_${month}_${day}`;
+    } else {
+      activeDateKey = activeDateKey.trim();
+    }
+
+    let query = '';
+    let params = [];
+
+    if (role === 'STUDENT_ADMIN') {
+      query = `
+        WITH sa_info AS (
+          SELECT admin_id, name, email
+          FROM student_admins
+          WHERE LOWER(TRIM(admin_id)) = LOWER($1)
+             OR LOWER(TRIM(email)) = LOWER($1)
+             OR LOWER(TRIM(name)) = LOWER($1)
+             OR (LOWER(TRIM(name)) = LOWER($2) AND $2 != '')
+        ),
+        target_students AS (
+          SELECT s.register_number
+          FROM students s
+          WHERE EXISTS (
+            SELECT 1 FROM sa_info sa
+            WHERE LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.admin_id))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.name))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.email))
+               OR (sa.name != '' AND (
+                    LOWER(TRIM(s.assigned_admin)) LIKE '%' || LOWER(TRIM(sa.name)) || '%'
+                    OR LOWER(TRIM(sa.name)) LIKE '%' || LOWER(TRIM(s.assigned_admin)) || '%'
+                  ))
+          )
+          OR LOWER(TRIM(s.assigned_admin)) = LOWER($1)
+          OR LOWER(TRIM(s.assigned_admin)) = LOWER($2)
+        )
+        SELECT
+          (SELECT COUNT(*) FROM target_students) AS total_assigned_students,
+          COUNT(DISTINCT ts.register_number) FILTER (WHERE LOWER(TRIM(a.status)) = 'present' AND TRIM(a.date_key) = $3) AS present_students_today
+        FROM target_students ts
+        LEFT JOIN attendance a ON LOWER(TRIM(a.register_number)) = LOWER(TRIM(ts.register_number)) AND TRIM(a.date_key) = $3;
+      `;
+      params = [cleanUserId, cleanName, activeDateKey];
+
+    } else if (role === 'STAFF_ADMIN') {
+      query = `
+        WITH st_info AS (
+          SELECT staff_id, name, email
+          FROM staff_admins
+          WHERE LOWER(TRIM(staff_id)) = LOWER($1)
+             OR LOWER(TRIM(email)) = LOWER($1)
+             OR LOWER(TRIM(name)) = LOWER($1)
+             OR (LOWER(TRIM(name)) = LOWER($2) AND $2 != '')
+        ),
+        target_sa AS (
+          SELECT sa.admin_id, sa.name, sa.email
+          FROM student_admins sa
+          WHERE EXISTS (
+            SELECT 1 FROM st_info st
+            WHERE LOWER(TRIM(sa.assigned_staff_admin)) = LOWER(TRIM(st.staff_id))
+               OR LOWER(TRIM(sa.assigned_staff_admin)) = LOWER(TRIM(st.name))
+               OR LOWER(TRIM(sa.assigned_staff_admin)) = LOWER(TRIM(st.email))
+               OR (st.name != '' AND (
+                    LOWER(TRIM(sa.assigned_staff_admin)) LIKE '%' || LOWER(TRIM(st.name)) || '%'
+                    OR LOWER(TRIM(st.name)) LIKE '%' || LOWER(TRIM(sa.assigned_staff_admin)) || '%'
+                  ))
+          )
+          OR LOWER(TRIM(sa.assigned_staff_admin)) = LOWER($1)
+          OR LOWER(TRIM(sa.assigned_staff_admin)) = LOWER($2)
+        ),
+        target_students AS (
+          SELECT s.register_number
+          FROM students s
+          WHERE EXISTS (
+            SELECT 1 FROM target_sa sa
+            WHERE LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.admin_id))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.name))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.email))
+               OR (sa.name != '' AND (
+                    LOWER(TRIM(s.assigned_admin)) LIKE '%' || LOWER(TRIM(sa.name)) || '%'
+                    OR LOWER(TRIM(sa.name)) LIKE '%' || LOWER(TRIM(s.assigned_admin)) || '%'
+                  ))
+          )
+        )
+        SELECT
+          (SELECT COUNT(*) FROM target_students) AS total_assigned_students,
+          COUNT(DISTINCT ts.register_number) FILTER (WHERE LOWER(TRIM(a.status)) = 'present' AND TRIM(a.date_key) = $3) AS present_students_today
+        FROM target_students ts
+        LEFT JOIN attendance a ON LOWER(TRIM(a.register_number)) = LOWER(TRIM(ts.register_number)) AND TRIM(a.date_key) = $3;
+      `;
+      params = [cleanUserId, cleanName, activeDateKey];
+
+    } else if (role === 'SUPER_ADMIN') {
+      query = `
+        WITH target_students AS (
+          SELECT register_number FROM students
+        )
+        SELECT
+          (SELECT COUNT(*) FROM target_students) AS total_assigned_students,
+          COUNT(DISTINCT ts.register_number) FILTER (WHERE LOWER(TRIM(a.status)) = 'present' AND TRIM(a.date_key) = $1) AS present_students_today
+        FROM target_students ts
+        LEFT JOIN attendance a ON LOWER(TRIM(a.register_number)) = LOWER(TRIM(ts.register_number)) AND TRIM(a.date_key) = $1;
+      `;
+      params = [activeDateKey];
+
+    } else if (role === 'STUDENT') {
+      // Student Dashboard preserves historical calculation across all dates if no dateKey explicitly requested
+      if (req.query.dateKey || req.query.date_key) {
+        query = `
+          SELECT
+            1 AS total_assigned_students,
+            COUNT(*) FILTER (WHERE LOWER(TRIM(a.status)) = 'present') AS present_students_today
+          FROM attendance a
+          WHERE LOWER(TRIM(a.register_number)) = LOWER($1) AND TRIM(a.date_key) = $2;
+        `;
+        params = [cleanUserId, activeDateKey];
+      } else {
+        query = `
+          SELECT
+            COUNT(*) FILTER (WHERE LOWER(TRIM(a.status)) = 'present' OR LOWER(TRIM(a.status)) = 'absent') AS total_assigned_students,
+            COUNT(*) FILTER (WHERE LOWER(TRIM(a.status)) = 'present') AS present_students_today
+          FROM attendance a
+          WHERE LOWER(TRIM(a.register_number)) = LOWER($1);
+        `;
+        params = [cleanUserId];
+      }
+    } else {
+      return res.status(403).json({ success: false, message: 'Unauthorized role' });
+    }
+
+    const result = await pool.query(query, params);
+    const row = result.rows[0] || {};
+    const totalAssigned = parseInt(row.total_assigned_students || 0, 10);
+    const presentToday = parseInt(row.present_students_today || 0, 10);
+
+    const rawPercentage = totalAssigned > 0 ? (presentToday / totalAssigned) * 100 : 0.0;
+    const formattedPercentageText = `${rawPercentage.toFixed(1)}%`;
+
+    console.log(`[+] [SUMMARY DIAGNOSTIC] Role: ${role}, User: ${cleanUserId}, DateKey: ${activeDateKey}, Assigned: ${totalAssigned}, Present: ${presentToday}, Pct: ${formattedPercentageText}`);
+
+    res.json({
+      success: true,
+      role: role,
+      dateKey: activeDateKey,
+      totalAssignedStudents: totalAssigned,
+      presentStudentsToday: presentToday,
+      presentCount: presentToday,
+      totalMarkedCount: totalAssigned,
+      attendancePercentage: rawPercentage,
+      percentageText: formattedPercentageText
+    });
+  } catch (err) {
+    console.error('[-] Attendance Summary Error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // =============================================================================
 // 7. DAILY ACTIVITIES & BACKBLAZE B2 S3 ROUTES
 // =============================================================================
@@ -1112,7 +1366,7 @@ app.get('/api/daily-activities/:regNo/:dateKey', authenticateToken, checkStudent
 
 const upsertActivityHandler = async (req, res) => {
   try {
-    let { register_number, date_key, file_name, file_key, file_url, notes, submit_time, status, staff_remark } = req.body;
+    let { register_number, date_key, file_name, file_key, file_url, notes, submit_time, status, staff_remark, student_admin_remark } = req.body;
 
     // Handle Multer Direct File Upload to Backblaze B2 S3 if multipart upload is performed
     if (req.file) {
@@ -1134,8 +1388,8 @@ const upsertActivityHandler = async (req, res) => {
     }
 
     const query = `
-      INSERT INTO daily_activities (register_number, date_key, file_name, file_key, file_url, notes, submit_time, status, staff_remark)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'Submitted'), COALESCE($9, ''))
+      INSERT INTO daily_activities (register_number, date_key, file_name, file_key, file_url, notes, submit_time, status, staff_remark, student_admin_remark)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'Submitted'), COALESCE($9, ''), COALESCE($10, ''))
       ON CONFLICT (register_number, date_key) DO UPDATE SET
         file_name = EXCLUDED.file_name,
         file_key = COALESCE(EXCLUDED.file_key, daily_activities.file_key),
@@ -1143,6 +1397,8 @@ const upsertActivityHandler = async (req, res) => {
         notes = EXCLUDED.notes,
         submit_time = EXCLUDED.submit_time,
         status = EXCLUDED.status,
+        staff_remark = COALESCE(NULLIF(EXCLUDED.staff_remark, ''), daily_activities.staff_remark),
+        student_admin_remark = COALESCE(NULLIF(EXCLUDED.student_admin_remark, ''), daily_activities.student_admin_remark),
         updated_at = NOW()
       RETURNING *;
     `;
@@ -1156,7 +1412,8 @@ const upsertActivityHandler = async (req, res) => {
       notes || '',
       submit_time || '',
       status || 'Submitted',
-      staff_remark || ''
+      staff_remark || '',
+      student_admin_remark || ''
     ]);
 
     const activity = result.rows[0];
@@ -1211,12 +1468,24 @@ app.delete('/api/daily-activities/:regNo/:dateKey', authenticateToken, checkStud
 
 const updateRemarkHandler = async (req, res) => {
   const { regNo, dateKey } = req.params;
-  const remark = req.query.remark || req.body.remark || '';
+  const remark = req.query.remark || req.body.remark || req.body.staff_remark || req.body.student_admin_remark || '';
+  const explicitRole = req.query.role || req.body.role || req.body.remark_type || '';
+  const callerRole = (req.user && req.user.role) ? req.user.role.toUpperCase() : '';
+
+  let columnToUpdate = 'staff_remark';
+  if (explicitRole.toUpperCase() === 'STUDENT_ADMIN' || req.body.student_admin_remark !== undefined) {
+    columnToUpdate = 'student_admin_remark';
+  } else if (explicitRole.toUpperCase() === 'STAFF_ADMIN' || explicitRole.toUpperCase() === 'SUPER_ADMIN' || req.body.staff_remark !== undefined) {
+    columnToUpdate = 'staff_remark';
+  } else if (callerRole === 'STUDENT_ADMIN') {
+    columnToUpdate = 'student_admin_remark';
+  } else {
+    columnToUpdate = 'staff_remark';
+  }
+
   try {
-    const result = await pool.query(
-      'UPDATE daily_activities SET staff_remark = $1, updated_at = NOW() WHERE register_number = $2 AND date_key = $3 RETURNING *',
-      [remark, regNo, dateKey]
-    );
+    const query = `UPDATE daily_activities SET ${columnToUpdate} = $1, updated_at = NOW() WHERE register_number = $2 AND date_key = $3 RETURNING *`;
+    const result = await pool.query(query, [remark, regNo, dateKey]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Daily activity record not found' });
     res.json(result.rows[0]);
   } catch (err) {
@@ -1365,6 +1634,103 @@ app.post('/api/notifications/unregister-token', authenticateToken, async (req, r
   } catch (err) {
     console.error('[-] Error unregistering FCM token:', err.message);
     return res.status(500).json({ success: false, message: 'Failed to unregister FCM token', error: err.message });
+  }
+});
+
+/**
+ * GET /api/notifications/history
+ * Authenticated endpoint for Student Admin and Staff Admin to retrieve notification history.
+ */
+app.get('/api/notifications/history', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+  try {
+    const result = await pool.query(
+      `SELECT id, job_key AS notification_id, title, body AS message, notification_type AS category, is_read, sent_at AS timestamp
+       FROM scheduled_notification_logs
+       WHERE (LOWER(target_user_id) = LOWER($1))
+         AND target_role = $2
+         AND status IN ('SUCCESS', 'NO_TOKENS', 'PROCESSING')
+       ORDER BY sent_at DESC
+       LIMIT 100;`,
+      [userId, role]
+    );
+    return res.status(200).json(result.rows);
+  } catch (err) {
+    console.error('[-] Error fetching notification history:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch notification history' });
+  }
+});
+
+/**
+ * GET /api/notifications/unread-count
+ * Authenticated endpoint for Student Admin and Staff Admin to retrieve unread notification count.
+ */
+app.get('/api/notifications/unread-count', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+  try {
+    const result = await pool.query(
+      `SELECT COUNT(*)::int AS unread_count
+       FROM scheduled_notification_logs
+       WHERE (LOWER(target_user_id) = LOWER($1))
+         AND target_role = $2
+         AND is_read = FALSE
+         AND status IN ('SUCCESS', 'NO_TOKENS', 'PROCESSING');`,
+      [userId, role]
+    );
+    const count = result.rows[0] ? result.rows[0].unread_count : 0;
+    return res.status(200).json({ success: true, unread_count: count });
+  } catch (err) {
+    console.error('[-] Error fetching unread count:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch unread count' });
+  }
+});
+
+/**
+ * PATCH /api/notifications/:id/read
+ * Authenticated endpoint to mark an individual notification as read.
+ */
+app.patch('/api/notifications/:id/read', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const notifId = req.params.id;
+  const userId = req.user.userId;
+  const role = req.user.role;
+  try {
+    await pool.query(
+      `UPDATE scheduled_notification_logs
+       SET is_read = TRUE
+       WHERE (id::text = $1 OR job_key = $1)
+         AND (LOWER(target_user_id) = LOWER($2))
+         AND target_role = $3;`,
+      [notifId, userId, role]
+    );
+    return res.status(200).json({ success: true, message: 'Notification marked as read' });
+  } catch (err) {
+    console.error('[-] Error marking notification as read:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to mark notification as read' });
+  }
+});
+
+/**
+ * PATCH /api/notifications/read-all
+ * Authenticated endpoint to mark all notifications as read for the logged in user.
+ */
+app.patch('/api/notifications/read-all', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+  try {
+    await pool.query(
+      `UPDATE scheduled_notification_logs
+       SET is_read = TRUE
+       WHERE (LOWER(target_user_id) = LOWER($1))
+         AND target_role = $2
+         AND is_read = FALSE;`,
+      [userId, role]
+    );
+    return res.status(200).json({ success: true, message: 'All notifications marked as read' });
+  } catch (err) {
+    console.error('[-] Error marking all notifications as read:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to mark all notifications as read' });
   }
 });
 
@@ -1866,6 +2232,193 @@ app.post('/api/notifications/run-scheduled-jobs', async (req, res) => {
   } catch (err) {
     console.error('[-] Error executing scheduled notifications:', err.message);
     return res.status(500).json({ success: false, message: 'Scheduler execution error', error: err.message });
+  }
+});
+
+// =============================================================================
+// 11. LEAVE REQUESTS ROUTES
+// =============================================================================
+
+// Student submits a single-date leave request
+app.post('/api/leave-requests', authenticateToken, authorizeRoles('STUDENT'), async (req, res) => {
+  const register_number = req.user.userId;
+  let { leave_date, reason } = req.body;
+
+  if (!leave_date || !reason || !reason.trim()) {
+    return res.status(400).json({ success: false, message: 'Leave date and reason are required.' });
+  }
+
+  // Normalize date string (accepts yyyy-MM-dd or yyyy_MM_dd)
+  let cleanDateStr = leave_date.trim().replace(/_/g, '-');
+
+  try {
+    // 1. Fetch Student Name and Assigned Admin from DB
+    const studentRes = await pool.query(
+      'SELECT name, assigned_admin FROM students WHERE LOWER(register_number) = LOWER($1)',
+      [register_number]
+    );
+
+    const studentName = studentRes.rows.length > 0 && studentRes.rows[0].name ? studentRes.rows[0].name : 'Student';
+    const assignedAdmin = studentRes.rows.length > 0 && studentRes.rows[0].assigned_admin ? studentRes.rows[0].assigned_admin : '';
+
+    // 2. Check duplicate submission rules for this student & date
+    const checkRes = await pool.query(
+      'SELECT id, status FROM leave_requests WHERE LOWER(register_number) = LOWER($1) AND leave_date = $2::date',
+      [register_number, cleanDateStr]
+    );
+
+    if (checkRes.rows.length > 0) {
+      const existingStatus = (checkRes.rows[0].status || '').toUpperCase();
+      if (existingStatus === 'PENDING') {
+        return res.status(400).json({ success: false, message: 'A pending leave request already exists for this date.' });
+      }
+      if (existingStatus === 'APPROVED') {
+        return res.status(400).json({ success: false, message: 'A leave request has already been approved for this date.' });
+      }
+      // If previous request was REJECTED, update it back to PENDING with new reason
+      if (existingStatus === 'REJECTED') {
+        const updateRes = await pool.query(`
+          UPDATE leave_requests
+          SET reason = $1, status = 'PENDING', admin_remark = '', updated_at = NOW(), created_at = NOW()
+          WHERE id = $2
+          RETURNING id, register_number, student_name, assigned_admin, TO_CHAR(leave_date, 'YYYY-MM-DD') AS leave_date, reason, status, admin_remark, created_at, updated_at;
+        `, [reason.trim(), checkRes.rows[0].id]);
+        return res.status(200).json(updateRes.rows[0]);
+      }
+    }
+
+    // 3. Insert new PENDING leave request
+    const insertQuery = `
+      INSERT INTO leave_requests (register_number, student_name, assigned_admin, leave_date, reason, status)
+      VALUES ($1, $2, $3, $4::date, $5, 'PENDING')
+      RETURNING id, register_number, student_name, assigned_admin, TO_CHAR(leave_date, 'YYYY-MM-DD') AS leave_date, reason, status, admin_remark, created_at, updated_at;
+    `;
+    const insertRes = await pool.query(insertQuery, [register_number, studentName, assignedAdmin, cleanDateStr, reason.trim()]);
+    res.status(201).json(insertRes.rows[0]);
+
+  } catch (err) {
+    console.error('[-] Create Leave Request Error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Student retrieves their own leave requests
+app.get('/api/leave-requests/student', authenticateToken, authorizeRoles('STUDENT'), async (req, res) => {
+  const register_number = req.user.userId;
+  try {
+    const result = await pool.query(`
+      SELECT id, register_number, student_name, assigned_admin, TO_CHAR(leave_date, 'YYYY-MM-DD') AS leave_date, reason, status, admin_remark, created_at, updated_at
+      FROM leave_requests
+      WHERE LOWER(register_number) = LOWER($1)
+      ORDER BY created_at DESC;
+    `, [register_number]);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('[-] Get Student Leave Requests Error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Student Admin retrieves leave requests for their assigned students
+app.get('/api/leave-requests/student-admin', authenticateToken, authorizeRoles('STUDENT_ADMIN'), async (req, res) => {
+  const { userId, name, email } = req.user;
+  const cleanUserId = (userId || '').trim().toLowerCase();
+  const cleanName = (name || '').trim().toLowerCase();
+
+  try {
+    const query = `
+      WITH sa_info AS (
+        SELECT admin_id, name, email FROM student_admins
+        WHERE LOWER(TRIM(admin_id)) = LOWER($1)
+           OR LOWER(TRIM(email)) = LOWER($1)
+           OR LOWER(TRIM(name)) = LOWER($1)
+           OR (LOWER(TRIM(name)) = LOWER($2) AND $2 != '')
+      )
+      SELECT lr.id, lr.register_number, lr.student_name, lr.assigned_admin, TO_CHAR(lr.leave_date, 'YYYY-MM-DD') AS leave_date, lr.reason, lr.status, lr.admin_remark, lr.created_at, lr.updated_at
+      FROM leave_requests lr
+      JOIN students s ON LOWER(TRIM(lr.register_number)) = LOWER(TRIM(s.register_number))
+      WHERE (
+        EXISTS (
+          SELECT 1 FROM sa_info sa
+          WHERE LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.admin_id))
+             OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.name))
+             OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.email))
+        )
+        OR LOWER(TRIM(lr.assigned_admin)) = LOWER($1)
+        OR LOWER(TRIM(lr.assigned_admin)) = LOWER($2)
+        OR LOWER(TRIM(s.assigned_admin)) = LOWER($1)
+        OR LOWER(TRIM(s.assigned_admin)) = LOWER($2)
+      )
+      ORDER BY lr.created_at DESC;
+    `;
+
+    const result = await pool.query(query, [cleanUserId, cleanName]);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('[-] Get Student Admin Leave Requests Error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Student Admin approves or rejects a leave request (Atomic PENDING check & assigned student authorization)
+app.patch('/api/leave-requests/:id/status', authenticateToken, authorizeRoles('STUDENT_ADMIN'), async (req, res) => {
+  const requestId = req.params.id;
+  const rawStatus = req.body.status || req.query.status;
+  const rawRemark = req.body.remark || req.body.admin_remark || req.query.remark || req.query.admin_remark;
+  const finalStatus = (rawStatus || '').toUpperCase();
+  const finalRemark = (rawRemark || '').trim();
+
+  if (!['APPROVED', 'REJECTED'].includes(finalStatus)) {
+    return res.status(400).json({ success: false, message: 'Status must be APPROVED or REJECTED.' });
+  }
+
+  const { userId, name } = req.user;
+  const cleanUserId = (userId || '').trim().toLowerCase();
+  const cleanName = (name || '').trim().toLowerCase();
+
+  try {
+    const updateQuery = `
+      WITH sa_info AS (
+        SELECT admin_id, name, email FROM student_admins
+        WHERE LOWER(TRIM(admin_id)) = LOWER($2)
+           OR LOWER(TRIM(email)) = LOWER($2)
+           OR LOWER(TRIM(name)) = LOWER($2)
+           OR (LOWER(TRIM(name)) = LOWER($3) AND $3 != '')
+      )
+      UPDATE leave_requests lr
+      SET status = $4, admin_remark = $5, updated_at = NOW()
+      FROM students s
+      WHERE lr.id = $1
+        AND UPPER(lr.status) = 'PENDING'
+        AND LOWER(TRIM(lr.register_number)) = LOWER(TRIM(s.register_number))
+        AND (
+          EXISTS (
+            SELECT 1 FROM sa_info sa
+            WHERE LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.admin_id))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.name))
+               OR LOWER(TRIM(s.assigned_admin)) = LOWER(TRIM(sa.email))
+          )
+          OR LOWER(TRIM(lr.assigned_admin)) = LOWER($2)
+          OR LOWER(TRIM(lr.assigned_admin)) = LOWER($3)
+          OR LOWER(TRIM(s.assigned_admin)) = LOWER($2)
+          OR LOWER(TRIM(s.assigned_admin)) = LOWER($3)
+        )
+      RETURNING lr.id, lr.register_number, lr.student_name, lr.assigned_admin, TO_CHAR(lr.leave_date, 'YYYY-MM-DD') AS leave_date, lr.reason, lr.status, lr.admin_remark, lr.created_at, lr.updated_at;
+    `;
+
+    const result = await pool.query(updateQuery, [requestId, cleanUserId, cleanName, finalStatus, finalRemark]);
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Leave request cannot be updated. It may already be decided, unauthorized, or does not exist.'
+      });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('[-] Update Leave Request Status Error:', err);
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 

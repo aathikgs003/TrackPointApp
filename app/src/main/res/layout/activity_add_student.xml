@@ -190,6 +190,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="6dp"
+                android:layout_marginBottom="18dp"
+                android:background="@drawable/input_box"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"/>
+
+            <!-- ASSIGN STUDENT ADMIN -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Assign Student Admin *"
+                android:textColor="#26334D"
+                android:textStyle="bold"
+                android:textSize="13sp"/>
+
+            <Spinner
+                android:id="@+id/spAssignAdmin"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
                 android:layout_marginBottom="24dp"
                 android:background="@drawable/input_box"
                 android:paddingStart="12dp"

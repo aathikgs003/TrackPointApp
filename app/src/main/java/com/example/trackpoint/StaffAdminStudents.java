@@ -20,6 +20,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.StudentAdminDto;
 import com.example.trackpoint.network.dto.StudentDto;
 import com.example.trackpoint.repository.TrackPointRepository;
 
@@ -126,65 +127,131 @@ public class StaffAdminStudents extends AppCompatActivity {
     private void applyFilters() {
         if (studentListContainer == null) return;
 
+        android.content.SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+        String userRole = sessionPrefs.getString("logged_in_role", "");
+        String loggedInStaffName = sessionPrefs.getString("logged_in_staff_name", "");
+        String loggedInStaffId = sessionPrefs.getString("logged_in_staff_id", "");
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = sessionPrefs.getString("logged_in_user_name", "");
+        }
+        if (loggedInStaffName.isEmpty()) {
+            loggedInStaffName = com.example.trackpoint.network.TokenManager.getInstance(this).getUserName();
+        }
+
+        final String staffName = loggedInStaffName;
+        final String staffId = loggedInStaffId;
+
         final String selectedDept = spFilterDepartment.getSelectedItem() != null ? spFilterDepartment.getSelectedItem().toString() : "All Departments";
         final String selectedYear = spFilterYear.getSelectedItem() != null ? spFilterYear.getSelectedItem().toString() : "All Years";
         final String query = searchStudent.getText().toString().trim().toLowerCase();
 
         TrackPointRepository cloudRepo = TrackPointRepository.getInstance(this);
-        cloudRepo.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
-            @Override
-            public void onSuccess(List<StudentDto> dbList) {
-                studentListContainer.removeAllViews();
 
-                if (dbList == null || dbList.isEmpty()) {
-                    TextView emptyView = new TextView(StaffAdminStudents.this);
-                    if (filterByAdminName != null && !filterByAdminName.isEmpty()) {
-                        emptyView.setText("No students assigned to " + filterByAdminName + " in Neon database");
-                    } else {
-                        emptyView.setText("No students found in Neon database");
+        // Fetch Student Admins assigned to this Staff Admin first
+        cloudRepo.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<StudentAdminDto>>() {
+            @Override
+            public void onSuccess(List<StudentAdminDto> studentAdmins) {
+                List<String> assignedSaNamesAndIds = new ArrayList<>();
+                if (!staffName.isEmpty()) assignedSaNamesAndIds.add(staffName.toLowerCase());
+                if (!staffId.isEmpty()) assignedSaNamesAndIds.add(staffId.toLowerCase());
+
+                if (studentAdmins != null) {
+                    for (StudentAdminDto sa : studentAdmins) {
+                        String assignedStaff = sa.getAssignedStaffAdmin();
+                        if (assignedStaff != null && !assignedStaff.trim().isEmpty()) {
+                            if ((!staffName.isEmpty() && assignedStaff.equalsIgnoreCase(staffName))
+                                    || (!staffId.isEmpty() && assignedStaff.equalsIgnoreCase(staffId))) {
+                                if (sa.getName() != null && !sa.getName().trim().isEmpty()) {
+                                    assignedSaNamesAndIds.add(sa.getName().trim().toLowerCase());
+                                }
+                                if (sa.getAdminId() != null && !sa.getAdminId().trim().isEmpty()) {
+                                    assignedSaNamesAndIds.add(sa.getAdminId().trim().toLowerCase());
+                                }
+                            }
+                        }
                     }
-                    emptyView.setPadding(16, 32, 16, 32);
-                    emptyView.setGravity(Gravity.CENTER);
-                    emptyView.setTextColor(Color.parseColor("#68738A"));
-                    studentListContainer.addView(emptyView);
-                    return;
                 }
 
-                int count = 0;
-                for (StudentDto student : dbList) {
-                    if (student.getName() == null) continue;
+                cloudRepo.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
+                    @Override
+                    public void onSuccess(List<StudentDto> dbList) {
+                        studentListContainer.removeAllViews();
 
-                    if (filterByAdminName != null && !filterByAdminName.isEmpty()) {
-                        if (student.getAssignedAdmin() != null && !student.getAssignedAdmin().equalsIgnoreCase(filterByAdminName)) {
-                            continue;
+                        if (dbList == null || dbList.isEmpty()) {
+                            TextView emptyView = new TextView(StaffAdminStudents.this);
+                            if (!staffName.isEmpty()) {
+                                emptyView.setText("No students assigned to " + staffName + " in Neon database");
+                            } else {
+                                emptyView.setText("No students found in Neon database");
+                            }
+                            emptyView.setPadding(16, 32, 16, 32);
+                            emptyView.setGravity(Gravity.CENTER);
+                            emptyView.setTextColor(Color.parseColor("#68738A"));
+                            studentListContainer.addView(emptyView);
+                            return;
+                        }
+
+                        int count = 0;
+                        for (StudentDto student : dbList) {
+                            if (student.getName() == null) continue;
+
+                            // 1. Filter by specific Student Admin if navigated from StudentAdminDetails
+                            if (filterByAdminName != null && !filterByAdminName.isEmpty()) {
+                                if (student.getAssignedAdmin() != null && !student.getAssignedAdmin().equalsIgnoreCase(filterByAdminName)) {
+                                    continue;
+                                }
+                            } else if (!staffName.isEmpty()) {
+                                // 2. Otherwise filter by Staff Admin's assigned student admins
+                                String assignedAdmin = student.getAssignedAdmin();
+                                boolean belongsToStaff = assignedAdmin != null && !assignedAdmin.trim().isEmpty()
+                                        && assignedSaNamesAndIds.contains(assignedAdmin.trim().toLowerCase());
+                                if (!belongsToStaff) {
+                                    continue;
+                                }
+                            }
+
+                            if (!selectedDept.equals("All Departments") && student.getDepartment() != null && !student.getDepartment().equalsIgnoreCase(selectedDept)) {
+                                continue;
+                            }
+
+                            if (!selectedYear.equals("All Years") && student.getYear() != null && !student.getYear().equalsIgnoreCase(selectedYear)) {
+                                continue;
+                            }
+
+                            if (!query.isEmpty() && !student.getName().toLowerCase().contains(query)
+                                    && (student.getRegisterNumber() != null && !student.getRegisterNumber().toLowerCase().contains(query))) {
+                                continue;
+                            }
+
+                            addStudentCard(student);
+                            count++;
+                        }
+
+                        if (count == 0) {
+                            TextView emptyView = new TextView(StaffAdminStudents.this);
+                            if (!staffName.isEmpty()) {
+                                emptyView.setText("No students assigned to " + staffName + " in Neon database");
+                            } else {
+                                emptyView.setText("No students found matching filters");
+                            }
+                            emptyView.setPadding(16, 32, 16, 32);
+                            emptyView.setGravity(Gravity.CENTER);
+                            emptyView.setTextColor(Color.parseColor("#68738A"));
+                            studentListContainer.addView(emptyView);
                         }
                     }
 
-                    if (!selectedDept.equals("All Departments") && student.getDepartment() != null && !student.getDepartment().equalsIgnoreCase(selectedDept)) {
-                        continue;
+                    @Override
+                    public void onError(Exception e) {
+                        studentListContainer.removeAllViews();
+                        TextView emptyView = new TextView(StaffAdminStudents.this);
+                        emptyView.setText("Failed to load students from Neon database");
+                        emptyView.setPadding(16, 32, 16, 32);
+                        emptyView.setGravity(Gravity.CENTER);
+                        emptyView.setTextColor(Color.parseColor("#68738A"));
+                        studentListContainer.addView(emptyView);
                     }
-
-                    if (!selectedYear.equals("All Years") && student.getYear() != null && !student.getYear().equalsIgnoreCase(selectedYear)) {
-                        continue;
-                    }
-
-                    if (!query.isEmpty() && !student.getName().toLowerCase().contains(query)
-                            && (student.getRegisterNumber() != null && !student.getRegisterNumber().toLowerCase().contains(query))) {
-                        continue;
-                    }
-
-                    addStudentCard(student);
-                    count++;
-                }
-
-                if (count == 0) {
-                    TextView emptyView = new TextView(StaffAdminStudents.this);
-                    emptyView.setText("No students found matching filters");
-                    emptyView.setPadding(16, 32, 16, 32);
-                    emptyView.setGravity(Gravity.CENTER);
-                    emptyView.setTextColor(Color.parseColor("#68738A"));
-                    studentListContainer.addView(emptyView);
-                }
+                });
             }
 
             @Override
@@ -245,7 +312,7 @@ public class StaffAdminStudents extends AppCompatActivity {
         tvId.setTextColor(Color.parseColor("#68738A"));
 
         TextView tvAdmin = new TextView(this);
-        String assignedName = student.getAssignedAdmin() != null ? student.getAssignedAdmin() : "Aathi";
+        String assignedName = student.getAssignedAdmin() != null ? student.getAssignedAdmin() : "";
         tvAdmin.setText("Admin: " + assignedName);
         tvAdmin.setTextSize(12);
         tvAdmin.setTextColor(purple);

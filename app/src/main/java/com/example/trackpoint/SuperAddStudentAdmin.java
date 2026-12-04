@@ -17,12 +17,17 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.StaffAdminDto;
+import com.example.trackpoint.network.dto.StudentAdminDto;
+import com.example.trackpoint.repository.TrackPointRepository;
+
 import java.util.ArrayList;
+import java.util.List;
 
 public class SuperAddStudentAdmin extends AppCompatActivity {
 
     private EditText edtStudentAdminName, edtStudentAdminId, edtStudentAdminPhone, edtStudentAdminEmail;
-    private Spinner spStudentAdminDept, spStudentAdminYear, spAssignedStaffAdmin;
+    private Spinner spStudentAdminDept, spStudentAdminYear, spAssignedStaffAdmin, spClassDay;
     private Button btnSaveStudentAdmin;
     private StudentRepository repository;
 
@@ -49,6 +54,7 @@ public class SuperAddStudentAdmin extends AppCompatActivity {
         spStudentAdminDept = findViewById(R.id.spStudentAdminDept);
         spStudentAdminYear = findViewById(R.id.spStudentAdminYear);
         spAssignedStaffAdmin = findViewById(R.id.spAssignedStaffAdmin);
+        spClassDay = findViewById(R.id.spClassDay);
         edtStudentAdminPhone = findViewById(R.id.edtStudentAdminPhone);
         edtStudentAdminEmail = findViewById(R.id.edtStudentAdminEmail);
         btnSaveStudentAdmin = findViewById(R.id.btnSaveStudentAdmin);
@@ -89,6 +95,30 @@ public class SuperAddStudentAdmin extends AppCompatActivity {
         yearAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
         spStudentAdminYear.setAdapter(yearAdapter);
 
+        if (spClassDay != null) {
+            ArrayAdapter<String> classDayAdapter = new ArrayAdapter<String>(
+                    this,
+                    R.layout.spinner_item,
+                    new String[]{"Select Day of Class", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+            ) {
+                @Override
+                public View getView(int position, View convertView, ViewGroup parent) {
+                    TextView view = (TextView) super.getView(position, convertView, parent);
+                    view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
+                    return view;
+                }
+
+                @Override
+                public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                    TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                    view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
+                    return view;
+                }
+            };
+            classDayAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+            spClassDay.setAdapter(classDayAdapter);
+        }
+
         String preselectedDept = getIntent().getStringExtra("preselectedDept");
         String preselectedStaff = getIntent().getStringExtra("preselectedStaff");
 
@@ -128,58 +158,75 @@ public class SuperAddStudentAdmin extends AppCompatActivity {
     }
 
     private void updateStaffAdminSpinner(String department, String preselectedStaff) {
-        ArrayList<StaffAdminModel> allStaff = repository.getAllStaffAdmins();
-        ArrayList<String> staffNames = new ArrayList<>();
-        staffNames.add("Select Staff Admin");
-
-        for (StaffAdminModel sa : allStaff) {
-            if (department == null || department.isEmpty()
-                    || sa.getDepartment().equalsIgnoreCase(department)
-                    || sa.getDepartment().toLowerCase().contains(department.toLowerCase())) {
-                staffNames.add(sa.getName());
-            }
-        }
-
-        ArrayAdapter<String> staffAdapter = new ArrayAdapter<String>(this, R.layout.spinner_item, staffNames.toArray(new String[0])) {
+        TrackPointRepository cloudRepo = TrackPointRepository.getInstance(this);
+        cloudRepo.getAllStaffAdmins(new TrackPointRepository.RepositoryCallback<List<StaffAdminDto>>() {
             @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
-                return view;
-            }
+            public void onSuccess(List<StaffAdminDto> allStaff) {
+                ArrayList<String> staffNames = new ArrayList<>();
+                staffNames.add("Select Staff Admin");
 
-            @Override
-            public View getDropDownView(int position, View convertView, ViewGroup parent) {
-                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
-                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
-                return view;
-            }
-        };
-        staffAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
-        spAssignedStaffAdmin.setAdapter(staffAdapter);
+                if (allStaff != null) {
+                    for (StaffAdminDto sa : allStaff) {
+                        if (sa.getName() != null) {
+                            if (department == null || department.isEmpty()
+                                    || (sa.getDepartment() != null && sa.getDepartment().equalsIgnoreCase(department))
+                                    || (sa.getDepartment() != null && sa.getDepartment().toLowerCase().contains(department.toLowerCase()))) {
+                                staffNames.add(sa.getName());
+                            }
+                        }
+                    }
+                }
 
-        if (preselectedStaff != null && !preselectedStaff.isEmpty()) {
-            boolean found = false;
-            for (int i = 1; i < staffNames.size(); i++) {
-                if (staffNames.get(i).equalsIgnoreCase(preselectedStaff)) {
-                    spAssignedStaffAdmin.setSelection(i);
-                    found = true;
-                    break;
+                ArrayAdapter<String> staffAdapter = new ArrayAdapter<String>(SuperAddStudentAdmin.this, R.layout.spinner_item, staffNames.toArray(new String[0])) {
+                    @Override
+                    public View getView(int position, View convertView, ViewGroup parent) {
+                        TextView view = (TextView) super.getView(position, convertView, parent);
+                        view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
+                        return view;
+                    }
+
+                    @Override
+                    public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                        TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                        view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
+                        return view;
+                    }
+                };
+                staffAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+                spAssignedStaffAdmin.setAdapter(staffAdapter);
+
+                if (preselectedStaff != null && !preselectedStaff.isEmpty()) {
+                    boolean found = false;
+                    for (int i = 1; i < staffNames.size(); i++) {
+                        if (staffNames.get(i).equalsIgnoreCase(preselectedStaff)) {
+                            spAssignedStaffAdmin.setSelection(i);
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) spAssignedStaffAdmin.setSelection(0);
+                } else {
+                    spAssignedStaffAdmin.setSelection(0);
                 }
             }
-            if (!found) spAssignedStaffAdmin.setSelection(0);
-        } else {
-            spAssignedStaffAdmin.setSelection(0);
-        }
+
+            @Override
+            public void onError(Exception e) {
+                ArrayList<String> staffNames = new ArrayList<>();
+                staffNames.add("Select Staff Admin");
+                ArrayAdapter<String> staffAdapter = new ArrayAdapter<>(SuperAddStudentAdmin.this, R.layout.spinner_item, staffNames);
+                spAssignedStaffAdmin.setAdapter(staffAdapter);
+            }
+        });
     }
 
     private void saveStudentAdmin() {
-        String name = edtStudentAdminName.getText().toString().trim();
-        String id = edtStudentAdminId.getText().toString().trim();
-        String phone = edtStudentAdminPhone.getText().toString().trim();
-        String email = edtStudentAdminEmail.getText().toString().trim();
+        String nameStr = edtStudentAdminName.getText().toString().trim();
+        String idStr = edtStudentAdminId.getText().toString().trim();
+        String phoneStr = edtStudentAdminPhone.getText().toString().trim();
+        String emailStr = edtStudentAdminEmail.getText().toString().trim();
 
-        if (name.isEmpty() || id.isEmpty()) {
+        if (nameStr.isEmpty() || idStr.isEmpty()) {
             Toast.makeText(this, "Please enter Student Admin Name and Admin ID", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -199,42 +246,71 @@ public class SuperAddStudentAdmin extends AppCompatActivity {
             return;
         }
 
-        if (repository.adminIdExists(id)) {
-            Toast.makeText(this, "Admin ID already exists in database!", Toast.LENGTH_SHORT).show();
-            return;
+        final String dept = spStudentAdminDept.getSelectedItem().toString();
+        final String year = spStudentAdminYear.getSelectedItem().toString();
+        final String assignedStaff = spAssignedStaffAdmin.getSelectedItem().toString();
+        final String name = nameStr;
+        final String id = idStr;
+
+        if (phoneStr.isEmpty()) {
+            phoneStr = "98765 00000";
+        }
+        if (emailStr.isEmpty()) {
+            emailStr = nameStr.toLowerCase().replaceAll("\\s+", ".") + "@college.edu";
         }
 
-        String dept = spStudentAdminDept.getSelectedItem().toString();
-        String year = spStudentAdminYear.getSelectedItem().toString();
-        String assignedStaff = spAssignedStaffAdmin.getSelectedItem().toString();
+        final String formattedPhone = phoneStr.startsWith("+91") ? phoneStr : "+91 " + phoneStr;
+        final String email = emailStr;
+        final String classDay = (spClassDay != null && spClassDay.getSelectedItemPosition() > 0)
+                ? spClassDay.getSelectedItem().toString() : "";
 
-        if (phone.isEmpty()) {
-            phone = "98765 00000";
-        }
-        if (email.isEmpty()) {
-            email = name.toLowerCase().replaceAll("\\s+", ".") + "@college.edu";
-        }
+        StudentAdminDto adminDto = new StudentAdminDto(
+                name,
+                id,
+                dept,
+                year,
+                email,
+                formattedPhone,
+                "123",
+                0,
+                assignedStaff,
+                classDay
+        );
 
-        StudentAdminModel newAdmin = new StudentAdminModel(name, id, dept, year, email, phone.startsWith("+91") ? phone : "+91 " + phone);
-        newAdmin.setStudentsAssignedCount(0);
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.CREATE,
+                "Confirm Add Student Admin",
+                "Are you sure you want to add Student Admin \"" + name + "\"?",
+                "Add Student Admin",
+                () -> {
+                    btnSaveStudentAdmin.setEnabled(false);
+                    TrackPointRepository cloudRepo = TrackPointRepository.getInstance(SuperAddStudentAdmin.this);
+                    cloudRepo.createStudentAdmin(adminDto, new TrackPointRepository.RepositoryCallback<StudentAdminDto>() {
+                        @Override
+                        public void onSuccess(StudentAdminDto result) {
+                            btnSaveStudentAdmin.setEnabled(true);
+                            Intent resultIntent = new Intent();
+                            resultIntent.putExtra("adminName", name);
+                            resultIntent.putExtra("adminId", id);
+                            resultIntent.putExtra("department", dept);
+                            resultIntent.putExtra("year", year);
+                            resultIntent.putExtra("phone", formattedPhone);
+                            resultIntent.putExtra("email", email);
+                            resultIntent.putExtra("assignedStaff", assignedStaff);
 
-        long rowId = repository.addStudentAdmin(newAdmin);
+                            setResult(RESULT_OK, resultIntent);
+                            Toast.makeText(SuperAddStudentAdmin.this, name + " saved to Neon database!", Toast.LENGTH_SHORT).show();
+                            finish();
+                        }
 
-        if (rowId > 0) {
-            Intent resultIntent = new Intent();
-            resultIntent.putExtra("adminName", name);
-            resultIntent.putExtra("adminId", id);
-            resultIntent.putExtra("department", dept);
-            resultIntent.putExtra("year", year);
-            resultIntent.putExtra("phone", phone);
-            resultIntent.putExtra("email", email);
-            resultIntent.putExtra("assignedStaff", assignedStaff);
-
-            setResult(RESULT_OK, resultIntent);
-            Toast.makeText(this, name + " saved to SQLite database!", Toast.LENGTH_SHORT).show();
-            finish();
-        } else {
-            Toast.makeText(this, "Failed to save Student Admin", Toast.LENGTH_SHORT).show();
-        }
+                        @Override
+                        public void onError(Exception e) {
+                            btnSaveStudentAdmin.setEnabled(true);
+                            Toast.makeText(SuperAddStudentAdmin.this, "Failed to save Student Admin to Neon: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+        );
     }
 }

@@ -179,7 +179,7 @@ public class SuperAdminStudents extends AppCompatActivity {
                     tvMeta.setTextColor(Color.parseColor("#68738A"));
 
                     TextView tvAdmin = new TextView(SuperAdminStudents.this);
-                    String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "Aathi";
+                    String admin = s.getAssignedAdmin() != null ? s.getAssignedAdmin() : "";
                     tvAdmin.setText("Student Admin: " + admin);
                     tvAdmin.setTextSize(12);
                     tvAdmin.setTextColor(purple);

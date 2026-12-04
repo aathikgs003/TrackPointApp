@@ -42,7 +42,7 @@ public class StudentEditProfileActivity extends AppCompatActivity {
             etStudentEmail.setText(prefs.getString("admin_email", initialEmail != null ? initialEmail : "admin@example.com"));
             etStudentPhone.setText(prefs.getString("admin_phone", initialPhone != null ? initialPhone : "+91 9876543210"));
         } else {
-            etStudentName.setText(prefs.getString("student_name", initialName != null ? initialName : "Arun Kumar"));
+            etStudentName.setText(prefs.getString("student_name", initialName != null ? initialName : ""));
             etStudentEmail.setText(prefs.getString("student_email", initialEmail != null ? initialEmail : "arun@college.edu"));
             etStudentPhone.setText(prefs.getString("student_phone", initialPhone != null ? initialPhone : "98765 43210"));
         }
@@ -67,20 +67,29 @@ public class StudentEditProfileActivity extends AppCompatActivity {
                 return;
             }
 
-            SharedPreferences.Editor editor = prefs.edit();
-            if ("admin".equalsIgnoreCase(userType)) {
-                editor.putString("admin_name", name);
-                editor.putString("admin_email", email);
-                editor.putString("admin_phone", phone);
-            } else {
-                editor.putString("student_name", name);
-                editor.putString("student_email", email);
-                editor.putString("student_phone", phone);
-            }
-            editor.apply();
+            ConfirmationDialogHelper.showConfirmationDialog(
+                    this,
+                    ConfirmationDialogHelper.ActionType.UPDATE,
+                    "Confirm Profile Update",
+                    "Are you sure you want to save your profile changes?",
+                    "Save Changes",
+                    () -> {
+                        SharedPreferences.Editor editor = prefs.edit();
+                        if ("admin".equalsIgnoreCase(userType)) {
+                            editor.putString("admin_name", name);
+                            editor.putString("admin_email", email);
+                            editor.putString("admin_phone", phone);
+                        } else {
+                            editor.putString("student_name", name);
+                            editor.putString("student_email", email);
+                            editor.putString("student_phone", phone);
+                        }
+                        editor.apply();
 
-            Toast.makeText(this, "Profile updated successfully!", Toast.LENGTH_SHORT).show();
-            finish();
+                        Toast.makeText(StudentEditProfileActivity.this, "Profile updated successfully!", Toast.LENGTH_SHORT).show();
+                        finish();
+                    }
+            );
         });
     }
 }

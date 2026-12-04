@@ -45,6 +45,7 @@ public class SuperAdminDashboard extends AppCompatActivity {
 
         repository = new StudentRepository(this);
 
+
         txtCountDepartments = findViewById(R.id.txtCountDepartments);
         txtCountStaffAdmins = findViewById(R.id.txtCountStaffAdmins);
         txtCountStudentAdmins = findViewById(R.id.txtCountStudentAdmins);
@@ -214,13 +215,21 @@ public class SuperAdminDashboard extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Logout Confirmation")
                 .setMessage("Are you sure you want to logout?")
-                .setPositiveButton("Yes", (dialog, which) -> {
-                    Intent intent = new Intent(SuperAdminDashboard.this, MainActivity.class);
-                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                })
+                .setPositiveButton("Yes", (dialog, which) -> performLogout())
                 .setNegativeButton("No", (dialog, which) -> dialog.dismiss())
                 .show();
+    }
+
+    private void performLogout() {
+        com.example.trackpoint.network.TokenManager tokenManager = com.example.trackpoint.network.TokenManager.getInstance(this);
+        String refreshToken = tokenManager.getRefreshToken();
+        com.example.trackpoint.repository.TrackPointRepository.getInstance(this).logout(refreshToken, null);
+        tokenManager.clearSession(this);
+        com.example.trackpoint.network.ApiClient.resetInstance();
+
+        Intent intent = new Intent(SuperAdminDashboard.this, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 }

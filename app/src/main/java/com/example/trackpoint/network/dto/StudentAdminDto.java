@@ -33,12 +33,22 @@ public class StudentAdminDto {
     @SerializedName("assigned_staff_admin")
     private String assignedStaffAdmin;
 
+    @SerializedName("assigned_staff_admin_name")
+    private String assignedStaffAdminName;
+
+    @SerializedName("class_day")
+    private String classDay;
+
     @SerializedName("updated_at")
     private String updatedAt;
 
     public StudentAdminDto() {}
 
     public StudentAdminDto(String name, String adminId, String department, String year, String email, String phone, String password, Integer studentsAssignedCount, String assignedStaffAdmin) {
+        this(name, adminId, department, year, email, phone, password, studentsAssignedCount, assignedStaffAdmin, "");
+    }
+
+    public StudentAdminDto(String name, String adminId, String department, String year, String email, String phone, String password, Integer studentsAssignedCount, String assignedStaffAdmin, String classDay) {
         this.name = name;
         this.adminId = adminId;
         this.department = department;
@@ -47,11 +57,12 @@ public class StudentAdminDto {
         this.phone = phone;
         this.password = password != null ? password : "123";
         this.studentsAssignedCount = studentsAssignedCount != null ? studentsAssignedCount : 0;
-        this.assignedStaffAdmin = assignedStaffAdmin != null ? assignedStaffAdmin : "Suruthika J";
+        this.assignedStaffAdmin = assignedStaffAdmin != null ? assignedStaffAdmin : "";
+        this.classDay = classDay != null ? classDay : "";
         this.updatedAt = "";
     }
 
-    public StudentAdminDto(Long id, String name, String adminId, String department, String year, String email, String phone, String password, Integer studentsAssignedCount, String assignedStaffAdmin, String updatedAt) {
+    public StudentAdminDto(Long id, String name, String adminId, String department, String year, String email, String phone, String password, Integer studentsAssignedCount, String assignedStaffAdmin, String classDay, String updatedAt) {
         this.id = id;
         this.name = name;
         this.adminId = adminId;
@@ -62,6 +73,7 @@ public class StudentAdminDto {
         this.password = password;
         this.studentsAssignedCount = studentsAssignedCount;
         this.assignedStaffAdmin = assignedStaffAdmin;
+        this.classDay = classDay;
         this.updatedAt = updatedAt;
     }
 
@@ -143,6 +155,22 @@ public class StudentAdminDto {
 
     public void setAssignedStaffAdmin(String assignedStaffAdmin) {
         this.assignedStaffAdmin = assignedStaffAdmin;
+    }
+
+    public String getAssignedStaffAdminName() {
+        return assignedStaffAdminName;
+    }
+
+    public void setAssignedStaffAdminName(String assignedStaffAdminName) {
+        this.assignedStaffAdminName = assignedStaffAdminName;
+    }
+
+    public String getClassDay() {
+        return classDay;
+    }
+
+    public void setClassDay(String classDay) {
+        this.classDay = classDay;
     }
 
     public String getUpdatedAt() {

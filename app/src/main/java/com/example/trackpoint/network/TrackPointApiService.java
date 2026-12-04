@@ -2,8 +2,11 @@ package com.example.trackpoint.network;
 
 import com.example.trackpoint.network.dto.AnnouncementDto;
 import com.example.trackpoint.network.dto.AttendanceDto;
+import com.example.trackpoint.network.dto.ChangePasswordRequestDto;
 import com.example.trackpoint.network.dto.DailyActivityDto;
 import com.example.trackpoint.network.dto.DepartmentDto;
+import com.example.trackpoint.network.dto.FcmTokenRequestDto;
+import com.example.trackpoint.network.dto.GenericResponseDto;
 import com.example.trackpoint.network.dto.LoginRequestDto;
 import com.example.trackpoint.network.dto.LoginResponseDto;
 import com.example.trackpoint.network.dto.StaffAdminDto;
@@ -12,6 +15,7 @@ import com.example.trackpoint.network.dto.StudentDto;
 import com.example.trackpoint.network.dto.SuperAdminDto;
 
 import java.util.List;
+import java.util.Map;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.DELETE;
@@ -27,6 +31,15 @@ public interface TrackPointApiService {
     // --- Authentication ---
     @POST("api/auth/login")
     Call<LoginResponseDto> login(@Body LoginRequestDto loginRequest);
+
+    @POST("api/auth/refresh")
+    Call<LoginResponseDto> refreshToken(@Body Map<String, String> body);
+
+    @POST("api/auth/logout")
+    Call<Void> logout(@Body Map<String, String> body);
+
+    @POST("api/auth/change-password")
+    Call<GenericResponseDto> changePassword(@Body ChangePasswordRequestDto request);
 
     // --- Announcements ---
     @GET("api/announcements")
@@ -119,6 +132,9 @@ public interface TrackPointApiService {
     @POST("api/attendance/batch")
     Call<Void> recordAttendanceBatch(@Body List<AttendanceDto> records);
 
+    @GET("api/attendance/summary")
+    Call<com.example.trackpoint.network.dto.AttendanceSummaryDto> getAttendanceSummary(@Query("dateKey") String dateKey);
+
     // --- Daily Activities (Integrated with Backblaze B2 S3 Object Keys & Neon) ---
     @GET("api/activities/student/{regNo}")
     Call<List<DailyActivityDto>> getDailyActivitiesForStudent(@Path("regNo") String regNo);
@@ -129,9 +145,57 @@ public interface TrackPointApiService {
     @POST("api/activities")
     Call<DailyActivityDto> upsertDailyActivity(@Body DailyActivityDto activity);
 
+    @retrofit2.http.Multipart
+    @POST("api/activities")
+    Call<DailyActivityDto> uploadDailyActivityMultipart(
+            @retrofit2.http.Part okhttp3.MultipartBody.Part file,
+            @retrofit2.http.Part("register_number") okhttp3.RequestBody registerNumber,
+            @retrofit2.http.Part("date_key") okhttp3.RequestBody dateKey,
+            @retrofit2.http.Part("notes") okhttp3.RequestBody notes,
+            @retrofit2.http.Part("submit_time") okhttp3.RequestBody submitTime
+    );
+
     @DELETE("api/activities/{regNo}/{dateKey}")
     Call<Void> deleteDailyActivity(@Path("regNo") String regNo, @Path("dateKey") String dateKey);
 
     @PATCH("api/activities/{regNo}/{dateKey}/remark")
     Call<DailyActivityDto> updateStaffRemark(@Path("regNo") String regNo, @Path("dateKey") String dateKey, @Query("remark") String remark);
+
+    @PATCH("api/activities/{regNo}/{dateKey}/remark")
+    Call<DailyActivityDto> updateRemark(@Path("regNo") String regNo, @Path("dateKey") String dateKey, @Query("remark") String remark, @Query("role") String role);
+
+    // --- FCM Token Registration ---
+    @POST("api/notifications/register-token")
+    Call<GenericResponseDto> registerFcmToken(@Body FcmTokenRequestDto request);
+
+    @POST("api/notifications/unregister-token")
+    Call<GenericResponseDto> unregisterFcmToken(@Body FcmTokenRequestDto request);
+
+    @POST("api/notifications/test-send")
+    Call<GenericResponseDto> sendTestNotification(@Body Map<String, String> body);
+
+    @GET("api/notifications/history")
+    Call<List<com.example.trackpoint.network.dto.NotificationDto>> getNotificationHistory();
+
+    @GET("api/notifications/unread-count")
+    Call<Map<String, Object>> getUnreadNotificationCount();
+
+    @PATCH("api/notifications/{id}/read")
+    Call<GenericResponseDto> markNotificationAsRead(@Path("id") String id);
+
+    @PATCH("api/notifications/read-all")
+    Call<GenericResponseDto> markAllNotificationsAsRead();
+
+    // --- Leave Requests ---
+    @POST("api/leave-requests")
+    Call<com.example.trackpoint.network.dto.LeaveRequestDto> submitLeaveRequest(@Body com.example.trackpoint.network.dto.LeaveRequestDto request);
+
+    @GET("api/leave-requests/student")
+    Call<List<com.example.trackpoint.network.dto.LeaveRequestDto>> getStudentLeaveRequests();
+
+    @GET("api/leave-requests/student-admin")
+    Call<List<com.example.trackpoint.network.dto.LeaveRequestDto>> getStudentAdminLeaveRequests();
+
+    @PATCH("api/leave-requests/{id}/status")
+    Call<com.example.trackpoint.network.dto.LeaveRequestDto> updateLeaveRequestStatus(@Path("id") Long id, @Query("status") String status, @Query("remark") String remark);
 }

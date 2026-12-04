@@ -86,7 +86,7 @@
                         android:id="@+id/txtStudentName"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Arun Kumar"
+                        android:text=""
                         android:textSize="18sp"
                         android:textStyle="bold"
                         android:textColor="#18233F" />
@@ -95,7 +95,7 @@
                         android:id="@+id/txtStudentId"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="CSE22CS001"
+                        android:text=""
                         android:textSize="13sp"
                         android:textColor="#68738A"
                         android:layout_marginTop="2dp" />

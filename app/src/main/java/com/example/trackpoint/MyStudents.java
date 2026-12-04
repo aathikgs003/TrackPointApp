@@ -33,7 +33,7 @@ public class MyStudents extends AppCompatActivity {
     LinearLayout studentList;
 
     TrackPointRepository repository;
-    String loggedInAdminName = "Aathi";
+    String loggedInAdminName = "";
     String userRole = "STUDENT_ADMIN";
 
     @Override
@@ -45,7 +45,7 @@ public class MyStudents extends AppCompatActivity {
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
         userRole = sessionPrefs.getString("logged_in_role", "STUDENT_ADMIN");
-        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         // Initialize views
         btnBack = findViewById(R.id.btnBack);
@@ -189,7 +189,7 @@ public class MyStudents extends AppCompatActivity {
                                 (s.getYear() != null && s.getYear().equalsIgnoreCase(year));
 
                         boolean matchesAdmin = !"STUDENT_ADMIN".equalsIgnoreCase(userRole) ||
-                                (s.getAssignedAdmin() != null && (s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName) || loggedInAdminName.equalsIgnoreCase("Aathi")));
+                                (loggedInAdminName.isEmpty() || (s.getAssignedAdmin() != null && s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName)));
 
                         if (matchesSearch && matchesDept && matchesYear && matchesAdmin) {
                             filtered.add(s);

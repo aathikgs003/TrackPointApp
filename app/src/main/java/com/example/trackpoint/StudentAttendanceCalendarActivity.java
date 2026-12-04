@@ -33,7 +33,7 @@ public class StudentAttendanceCalendarActivity extends AppCompatActivity {
     int todayYear;
 
     TrackPointRepository repository;
-    String studentId = "CSE22CS001";
+    String studentId = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,7 +43,7 @@ public class StudentAttendanceCalendarActivity extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        studentId = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        studentId = sessionPrefs.getString("logged_in_reg_no", "");
 
         btnBack = findViewById(R.id.btnBack);
         btnPrevMonth = findViewById(R.id.btnPrevMonth);

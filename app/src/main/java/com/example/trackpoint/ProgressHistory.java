@@ -37,7 +37,7 @@ public class ProgressHistory extends AppCompatActivity {
 
     Calendar filterCalendar;
     TrackPointRepository repository;
-    String loggedInAdminName = "Aathi";
+    String loggedInAdminName = "";
 
     List<StudentDto> loadedAssignedStudents = new ArrayList<>();
     private int currentRenderRequestId = 0;
@@ -50,7 +50,7 @@ public class ProgressHistory extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         btnBack = findViewById(R.id.btnBack);
         spStudent = findViewById(R.id.spStudent);
@@ -85,6 +85,59 @@ public class ProgressHistory extends AppCompatActivity {
     }
 
     private void loadAssignedStudentsFromNeon() {
+        SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+        String role = sessionPrefs.getString("logged_in_role", "STUDENT_ADMIN");
+        String staffName = sessionPrefs.getString("logged_in_staff_name", "");
+        String staffId = sessionPrefs.getString("logged_in_staff_id", "");
+        if (staffName.isEmpty()) {
+            staffName = sessionPrefs.getString("logged_in_user_name", "");
+        }
+        if (staffName.isEmpty()) {
+            staffName = com.example.trackpoint.network.TokenManager.getInstance(this).getUserName();
+        }
+
+        final String finalStaffName = staffName;
+        final String finalStaffId = staffId;
+
+        if ("STAFF_ADMIN".equalsIgnoreCase(role) || !finalStaffName.isEmpty()) {
+            repository.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<com.example.trackpoint.network.dto.StudentAdminDto>>() {
+                @Override
+                public void onSuccess(List<com.example.trackpoint.network.dto.StudentAdminDto> studentAdmins) {
+                    List<String> assignedSaNamesAndIds = new ArrayList<>();
+                    if (!finalStaffName.isEmpty()) assignedSaNamesAndIds.add(finalStaffName.toLowerCase());
+                    if (!finalStaffId.isEmpty()) assignedSaNamesAndIds.add(finalStaffId.toLowerCase());
+
+                    if (studentAdmins != null) {
+                        for (com.example.trackpoint.network.dto.StudentAdminDto sa : studentAdmins) {
+                            String assignedStaff = sa.getAssignedStaffAdmin();
+                            if (assignedStaff != null && !assignedStaff.trim().isEmpty()) {
+                                if ((!finalStaffName.isEmpty() && assignedStaff.equalsIgnoreCase(finalStaffName))
+                                        || (!finalStaffId.isEmpty() && assignedStaff.equalsIgnoreCase(finalStaffId))) {
+                                    if (sa.getName() != null && !sa.getName().trim().isEmpty()) {
+                                        assignedSaNamesAndIds.add(sa.getName().trim().toLowerCase());
+                                    }
+                                    if (sa.getAdminId() != null && !sa.getAdminId().trim().isEmpty()) {
+                                        assignedSaNamesAndIds.add(sa.getAdminId().trim().toLowerCase());
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    fetchStudentsAndRenderProgress(role, assignedSaNamesAndIds);
+                }
+
+                @Override
+                public void onError(Exception e) {
+                    fetchStudentsAndRenderProgress(role, new ArrayList<>());
+                }
+            });
+        } else {
+            fetchStudentsAndRenderProgress(role, new ArrayList<>());
+        }
+    }
+
+    private void fetchStudentsAndRenderProgress(String role, List<String> assignedSaNamesAndIds) {
         repository.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
             @Override
             public void onSuccess(List<StudentDto> studentList) {
@@ -97,9 +150,15 @@ public class ProgressHistory extends AppCompatActivity {
                     for (StudentDto s : studentList) {
                         String regNo = s.getRegisterNumber();
                         if (regNo != null && !seenRegNos.contains(regNo.toLowerCase())) {
-                            boolean isAssigned = s.getAssignedAdmin() == null ||
-                                    s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName) ||
-                                    loggedInAdminName.equalsIgnoreCase("Aathi");
+                            boolean isAssigned;
+                            if ("STAFF_ADMIN".equalsIgnoreCase(role) || !assignedSaNamesAndIds.isEmpty()) {
+                                String assignedAdmin = s.getAssignedAdmin();
+                                isAssigned = assignedAdmin != null && !assignedAdmin.trim().isEmpty()
+                                        && assignedSaNamesAndIds.contains(assignedAdmin.trim().toLowerCase());
+                            } else {
+                                isAssigned = loggedInAdminName.isEmpty() || s.getAssignedAdmin() == null ||
+                                        s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName);
+                            }
 
                             if (isAssigned) {
                                 seenRegNos.add(regNo.toLowerCase());
@@ -124,7 +183,7 @@ public class ProgressHistory extends AppCompatActivity {
     private void updateDateDisplay() {
         SimpleDateFormat sdf = new SimpleDateFormat("MMM d, yyyy", Locale.getDefault());
         if (tvFilterDate != null) {
-            tvFilterDate.setText("📅   " + sdf.format(filterCalendar.getTime()));
+            tvFilterDate.setText(sdf.format(filterCalendar.getTime()));
         }
     }
 
@@ -197,7 +256,10 @@ public class ProgressHistory extends AppCompatActivity {
                     String notes = activity != null && activity.getNotes() != null ? activity.getNotes() : "No activity document or description submitted for this date.";
                     String timeStr = activity != null && activity.getSubmitTime() != null ? activity.getSubmitTime() : "Not Submitted";
 
-                    layoutProgressContent.addView(createStudentUploadCard(s, dateDisplay, fileName, notes, timeStr, isSubmitted));
+                    String staffRemark = activity != null ? activity.getStaffRemark() : "";
+                    String studentAdminRemark = activity != null ? activity.getStudentAdminRemark() : "";
+
+                    layoutProgressContent.addView(createStudentUploadCard(s, dateDisplay, dateKey, fileName, notes, timeStr, isSubmitted, staffRemark, studentAdminRemark));
                 }
 
                 @Override
@@ -206,13 +268,13 @@ public class ProgressHistory extends AppCompatActivity {
                     if (renderedStudentRegs.contains(regNo.toLowerCase())) return;
 
                     renderedStudentRegs.add(regNo.toLowerCase());
-                    layoutProgressContent.addView(createStudentUploadCard(s, dateDisplay, "No File Uploaded", "No activity document or description submitted for this date.", "Not Submitted", false));
+                    layoutProgressContent.addView(createStudentUploadCard(s, dateDisplay, dateKey, "No File Uploaded", "No activity document or description submitted for this date.", "Not Submitted", false, "", ""));
                 }
             });
         }
     }
 
-    private View createStudentUploadCard(StudentDto student, String dateStr, String fileName, String notesStr, String timeStr, boolean isSubmitted) {
+    private View createStudentUploadCard(StudentDto student, String dateStr, String dateKey, String fileName, String notesStr, String timeStr, boolean isSubmitted, String staffRemark, String studentAdminRemark) {
         View card = LayoutInflater.from(this).inflate(R.layout.item_report_card, layoutProgressContent, false);
 
         TextView tvDate = card.findViewById(R.id.tvReportCardDate);
@@ -225,8 +287,15 @@ public class ProgressHistory extends AppCompatActivity {
         TextView tvDocName = card.findViewById(R.id.tvReportDocName);
         TextView tvNotes = card.findViewById(R.id.tvReportNotes);
 
-        if (tvDate != null) tvDate.setText("👤 " + student.getName() + "   (" + dateStr + ")");
-        if (tvTime != null) tvTime.setText(timeStr);
+        LinearLayout layoutStaffRemark = card.findViewById(R.id.layoutStaffRemarkSection);
+        TextView tvStaffRemark = card.findViewById(R.id.tvStaffRemark);
+
+        LinearLayout layoutStudentAdminRemark = card.findViewById(R.id.layoutStudentAdminRemarkSection);
+        TextView tvStudentAdminRemark = card.findViewById(R.id.tvStudentAdminRemark);
+
+        // Display student's name and roll number in compact submission card
+        if (tvDate != null) tvDate.setText("👤 " + student.getName());
+        if (tvTime != null) tvTime.setText(student.getRegisterNumber());
 
         if (isSubmitted) {
             if (layoutBadge != null) layoutBadge.setBackgroundResource(R.drawable.card_green);
@@ -235,7 +304,7 @@ public class ProgressHistory extends AppCompatActivity {
                 imgBadgeIcon.setColorFilter(Color.parseColor("#10B23E"));
             }
             if (tvBadgeText != null) {
-                tvBadgeText.setText("Verified Processing");
+                tvBadgeText.setText("Submitted");
                 tvBadgeText.setTextColor(Color.parseColor("#10B23E"));
             }
             if (tvDocName != null) {
@@ -262,6 +331,21 @@ public class ProgressHistory extends AppCompatActivity {
             tvNotes.setText(notesStr.isEmpty() ? "No description provided" : notesStr);
         }
 
+        // Remarks display
+        if (staffRemark != null && !staffRemark.trim().isEmpty()) {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.VISIBLE);
+            if (tvStaffRemark != null) tvStaffRemark.setText(staffRemark.trim());
+        } else {
+            if (layoutStaffRemark != null) layoutStaffRemark.setVisibility(View.GONE);
+        }
+
+        if (studentAdminRemark != null && !studentAdminRemark.trim().isEmpty()) {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.VISIBLE);
+            if (tvStudentAdminRemark != null) tvStudentAdminRemark.setText(studentAdminRemark.trim());
+        } else {
+            if (layoutStudentAdminRemark != null) layoutStudentAdminRemark.setVisibility(View.GONE);
+        }
+
         String fileType = (fileName.endsWith(".png") || fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) ? "Image" : "PDF";
 
         card.setOnClickListener(v -> {
@@ -272,6 +356,7 @@ public class ProgressHistory extends AppCompatActivity {
             intent.putExtra("year", student.getYear());
             intent.putExtra("assignedAdmin", student.getAssignedAdmin() != null ? student.getAssignedAdmin() : loggedInAdminName);
             intent.putExtra("submittedDate", dateStr);
+            intent.putExtra("dateKey", dateKey);
             intent.putExtra("notes", notesStr);
             intent.putExtra("fileName", fileName);
             intent.putExtra("fileType", fileType);

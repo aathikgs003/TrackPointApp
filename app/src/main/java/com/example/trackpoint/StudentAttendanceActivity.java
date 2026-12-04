@@ -39,8 +39,8 @@ public class StudentAttendanceActivity extends AppCompatActivity {
     int todayYear;
 
     TrackPointRepository repository;
-    String studentId = "CSE22CS001";
-    String assignedAdminName = "Aathi";
+    String studentId = "";
+    String assignedAdminName = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,7 +50,7 @@ public class StudentAttendanceActivity extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        studentId = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        studentId = sessionPrefs.getString("logged_in_reg_no", "");
 
         btnBack = findViewById(R.id.btnBack);
 
@@ -112,7 +112,7 @@ public class StudentAttendanceActivity extends AppCompatActivity {
 
     private void loadStudentDetails() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        studentId = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        studentId = sessionPrefs.getString("logged_in_reg_no", "");
 
         repository.getStudentByRegNo(studentId, new TrackPointRepository.RepositoryCallback<StudentDto>() {
             @Override
@@ -120,13 +120,13 @@ public class StudentAttendanceActivity extends AppCompatActivity {
                 if (student != null && student.getAssignedAdmin() != null && !student.getAssignedAdmin().isEmpty()) {
                     assignedAdminName = student.getAssignedAdmin();
                 } else {
-                    assignedAdminName = "Aathi";
+                    assignedAdminName = "";
                 }
             }
 
             @Override
             public void onError(Exception e) {
-                assignedAdminName = "Aathi";
+                assignedAdminName = "";
             }
         });
     }

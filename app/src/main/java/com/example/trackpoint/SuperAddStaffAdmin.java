@@ -16,6 +16,9 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.StaffAdminDto;
+import com.example.trackpoint.repository.TrackPointRepository;
+
 public class SuperAddStaffAdmin extends AppCompatActivity {
 
     private EditText edtStaffName, edtStaffId, edtStaffEmail, edtStaffPhone;
@@ -121,22 +124,41 @@ public class SuperAddStaffAdmin extends AppCompatActivity {
             phone = "98765 00000";
         }
 
-        StaffAdminModel newStaff = new StaffAdminModel(name, id, dept, email, phone.startsWith("+91") ? phone : "+91 " + phone);
-        long rowId = repository.addStaffAdmin(newStaff);
+        String formattedPhone = phone.startsWith("+91") ? phone : "+91 " + phone;
+        StaffAdminDto newStaffDto = new StaffAdminDto(name, id, dept, email, formattedPhone, "123");
 
-        if (rowId > 0) {
-            Intent resultIntent = new Intent();
-            resultIntent.putExtra("staffName", name);
-            resultIntent.putExtra("staffId", id);
-            resultIntent.putExtra("department", dept);
-            resultIntent.putExtra("email", email);
-            resultIntent.putExtra("phone", phone);
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.CREATE,
+                "Confirm Add Staff Admin",
+                "Are you sure you want to add Staff Admin \"" + name + "\"?",
+                "Add Staff Admin",
+                () -> {
+                    btnSaveStaffAdmin.setEnabled(false);
+                    TrackPointRepository cloudRepo = TrackPointRepository.getInstance(SuperAddStaffAdmin.this);
+                    cloudRepo.createStaffAdmin(newStaffDto, new TrackPointRepository.RepositoryCallback<StaffAdminDto>() {
+                        @Override
+                        public void onSuccess(StaffAdminDto result) {
+                            btnSaveStaffAdmin.setEnabled(true);
+                            Intent resultIntent = new Intent();
+                            resultIntent.putExtra("staffName", name);
+                            resultIntent.putExtra("staffId", id);
+                            resultIntent.putExtra("department", dept);
+                            resultIntent.putExtra("email", email);
+                            resultIntent.putExtra("phone", formattedPhone);
 
-            setResult(RESULT_OK, resultIntent);
-            Toast.makeText(this, name + " saved to " + dept + " in SQLite database!", Toast.LENGTH_SHORT).show();
-            finish();
-        } else {
-            Toast.makeText(this, "Failed to save Staff Admin", Toast.LENGTH_SHORT).show();
-        }
+                            setResult(RESULT_OK, resultIntent);
+                            Toast.makeText(SuperAddStaffAdmin.this, name + " saved to Neon database!", Toast.LENGTH_SHORT).show();
+                            finish();
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+                            btnSaveStaffAdmin.setEnabled(true);
+                            Toast.makeText(SuperAddStaffAdmin.this, "Failed to save Staff Admin to Neon: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+        );
     }
 }

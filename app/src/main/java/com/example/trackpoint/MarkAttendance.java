@@ -30,15 +30,19 @@ import java.util.Set;
 
 public class MarkAttendance extends AppCompatActivity {
 
-    ImageView btnBack;
-    TextView tvAttendanceDate;
+    ImageView btnBack, imgMarkedBannerIcon;
+    TextView tvAttendanceDate, tvMarkedBannerTitle, tvMarkedBannerSub;
     Spinner spYear;
     Button btnAllPresent, btnAllAbsent, btnSubmitAttendance;
+    LinearLayout layoutMarkedBanner, layoutMarkAllButtons;
 
     LinearLayout attendanceList;
     Calendar selectedCalendar;
     TrackPointRepository repository;
-    String loggedInAdminName = "Aathi";
+    String loggedInAdminName = "";
+
+    boolean isAttendanceSubmittedToday = false;
+    boolean isEditMode = false;
 
     static class AttendanceStudent {
         String name;
@@ -70,7 +74,7 @@ public class MarkAttendance extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         btnBack = findViewById(R.id.btnBack);
         tvAttendanceDate = findViewById(R.id.tvAttendanceDate);
@@ -79,6 +83,12 @@ public class MarkAttendance extends AppCompatActivity {
         btnAllPresent = findViewById(R.id.btnAllPresent);
         btnAllAbsent = findViewById(R.id.btnAllAbsent);
         btnSubmitAttendance = findViewById(R.id.btnSubmitAttendance);
+
+        layoutMarkedBanner = findViewById(R.id.layoutMarkedBanner);
+        layoutMarkAllButtons = findViewById(R.id.layoutMarkAllButtons);
+        tvMarkedBannerTitle = findViewById(R.id.tvMarkedBannerTitle);
+        tvMarkedBannerSub = findViewById(R.id.tvMarkedBannerSub);
+        imgMarkedBannerIcon = findViewById(R.id.imgMarkedBannerIcon);
 
         attendanceList = findViewById(R.id.attendanceList);
 
@@ -94,6 +104,7 @@ public class MarkAttendance extends AppCompatActivity {
             DatePickerDialog dialog = new DatePickerDialog(
                     this,
                     (view, year, month, day) -> {
+                        isEditMode = false;
                         selectedCalendar.set(year, month, day);
                         updateDate(selectedCalendar);
                         filterStudents();
@@ -130,7 +141,14 @@ public class MarkAttendance extends AppCompatActivity {
 
         btnBack.setOnClickListener(v -> finish());
 
-        btnSubmitAttendance.setOnClickListener(v -> submitAttendanceData());
+        btnSubmitAttendance.setOnClickListener(v -> {
+            if (isAttendanceSubmittedToday && !isEditMode) {
+                isEditMode = true;
+                applyAttendanceUiState();
+            } else {
+                submitAttendanceData();
+            }
+        });
 
         loadStudentsFromNeon();
     }
@@ -139,7 +157,7 @@ public class MarkAttendance extends AppCompatActivity {
         allStudents.clear();
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
         String role = sessionPrefs.getString("logged_in_role", "STUDENT_ADMIN");
-        String adminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        String adminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         repository.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
             @Override
@@ -151,7 +169,7 @@ public class MarkAttendance extends AppCompatActivity {
                         String reg = s.getRegisterNumber();
                         if (reg != null && !seenRegs.contains(reg.toLowerCase())) {
                             boolean isAssigned = !"STUDENT_ADMIN".equalsIgnoreCase(role) ||
-                                    (s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName) || adminName.equalsIgnoreCase("Aathi"));
+                                    (adminName.isEmpty() || s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName));
 
                             if (isAssigned) {
                                 seenRegs.add(reg.toLowerCase());
@@ -174,51 +192,143 @@ public class MarkAttendance extends AppCompatActivity {
     private void submitAttendanceData() {
         SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
         String dateKey = keyFmt.format(selectedCalendar.getTime());
+        SimpleDateFormat displayFmt = new SimpleDateFormat("MMM dd, yyyy", Locale.US);
+        String dateDisplayStr = displayFmt.format(selectedCalendar.getTime());
 
-        SharedPreferences prefs = getSharedPreferences("AttendanceStore", MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
+        String title = isEditMode ? "Confirm Save Changes" : "Confirm Submit Attendance";
+        String msg = isEditMode ? "Are you sure you want to update attendance records for " + dateDisplayStr + "?"
+                               : "Are you sure you want to submit attendance records for " + dateDisplayStr + "?";
+        String btnText = isEditMode ? "Save Changes" : "Submit Attendance";
 
-        ArrayList<AttendanceDto> batchList = new ArrayList<>();
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.UPDATE,
+                title,
+                msg,
+                btnText,
+                () -> {
+                    SharedPreferences prefs = getSharedPreferences("AttendanceStore", MODE_PRIVATE);
+                    SharedPreferences.Editor editor = prefs.edit();
 
-        for (int i = 0; i < statusSpinners.size(); i++) {
-            if (i < currentFilteredList.size()) {
-                AttendanceStudent s = currentFilteredList.get(i);
-                String selectedOption = statusSpinners.get(i).getSelectedItem() != null ?
-                        statusSpinners.get(i).getSelectedItem().toString() : "Not Mentioned";
+                    ArrayList<AttendanceDto> batchList = new ArrayList<>();
 
-                String finalStatusVal = "Present".equalsIgnoreCase(selectedOption) ? "Present" :
-                        ("Absent".equalsIgnoreCase(selectedOption) ? "Absent" : "Not Mentioned");
+                    for (int i = 0; i < statusSpinners.size(); i++) {
+                        if (i < currentFilteredList.size()) {
+                            AttendanceStudent s = currentFilteredList.get(i);
+                            String selectedOption = statusSpinners.get(i).getSelectedItem() != null ?
+                                    statusSpinners.get(i).getSelectedItem().toString() : "Not Mentioned";
 
-                editor.putString("status_" + s.regNo + "_" + dateKey, finalStatusVal);
+                            String finalStatusVal = "Present".equalsIgnoreCase(selectedOption) ? "Present" :
+                                    ("Absent".equalsIgnoreCase(selectedOption) ? "Absent" : "Not Mentioned");
 
-                batchList.add(new AttendanceDto(
-                        s.regNo,
-                        dateKey,
-                        finalStatusVal,
-                        loggedInAdminName != null ? loggedInAdminName : "Student Admin"
-                ));
+                            editor.putString("status_" + s.regNo + "_" + dateKey, finalStatusVal);
+
+                            batchList.add(new AttendanceDto(
+                                    s.regNo,
+                                    dateKey,
+                                    finalStatusVal,
+                                    loggedInAdminName != null ? loggedInAdminName : "Student Admin"
+                            ));
+                        }
+                    }
+
+                    editor.apply();
+
+                    if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(false);
+
+                    repository.recordAttendanceBatch(batchList, new TrackPointRepository.RepositoryCallback<Void>() {
+                        @Override
+                        public void onSuccess(Void result) {
+                            if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(true);
+                            Toast.makeText(MarkAttendance.this, "Today's attendance saved to Neon database!", Toast.LENGTH_SHORT).show();
+                            isAttendanceSubmittedToday = true;
+                            isEditMode = false;
+                            loadStudentsFromNeon();
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+                            if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(true);
+                            Toast.makeText(MarkAttendance.this, "Failed to save attendance: " + (e != null ? e.getMessage() : "Server error"), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+        );
+    }
+
+    private void applyAttendanceUiState() {
+        if (isAttendanceSubmittedToday && !isEditMode) {
+            // Mode A: Today's Attendance Marked (Read-Only)
+            if (layoutMarkedBanner != null) {
+                layoutMarkedBanner.setVisibility(View.VISIBLE);
+                layoutMarkedBanner.setBackgroundResource(R.drawable.card_green);
+            }
+            if (imgMarkedBannerIcon != null) {
+                imgMarkedBannerIcon.setImageResource(R.drawable.check_circle_symbol);
+                imgMarkedBannerIcon.setColorFilter(android.graphics.Color.parseColor("#10B23E"));
+            }
+            if (tvMarkedBannerTitle != null) {
+                tvMarkedBannerTitle.setText("Today's Attendance Marked");
+                tvMarkedBannerTitle.setTextColor(android.graphics.Color.parseColor("#10B23E"));
+            }
+//            if (tvMarkedBannerSub != null) {
+//                tvMarkedBannerSub.setText("Saved in Neon database. Tap Edit Attendance to make changes.");
+//            }
+
+            if (layoutMarkAllButtons != null) layoutMarkAllButtons.setVisibility(View.GONE);
+
+            for (Spinner spinner : statusSpinners) {
+                spinner.setEnabled(false);
+            }
+
+            if (btnSubmitAttendance != null) {
+                btnSubmitAttendance.setText("Edit Attendance");
+                btnSubmitAttendance.setEnabled(true);
+            }
+
+        } else if (isAttendanceSubmittedToday && isEditMode) {
+            // Mode B: Editing Today's Attendance
+            if (layoutMarkedBanner != null) {
+                layoutMarkedBanner.setVisibility(View.VISIBLE);
+                layoutMarkedBanner.setBackgroundResource(R.drawable.card_yellow);
+            }
+            if (imgMarkedBannerIcon != null) {
+                imgMarkedBannerIcon.setImageResource(R.drawable.pending_symbol);
+                imgMarkedBannerIcon.setColorFilter(android.graphics.Color.parseColor("#D97706"));
+            }
+            if (tvMarkedBannerTitle != null) {
+                tvMarkedBannerTitle.setText("Editing Today's Attendance");
+                tvMarkedBannerTitle.setTextColor(android.graphics.Color.parseColor("#D97706"));
+            }
+            if (tvMarkedBannerSub != null) {
+                tvMarkedBannerSub.setText("Modify statuses below and tap Save Changes.");
+            }
+
+            if (layoutMarkAllButtons != null) layoutMarkAllButtons.setVisibility(View.VISIBLE);
+
+            for (Spinner spinner : statusSpinners) {
+                spinner.setEnabled(true);
+            }
+
+            if (btnSubmitAttendance != null) {
+                btnSubmitAttendance.setText("Save Changes");
+                btnSubmitAttendance.setEnabled(true);
+            }
+
+        } else {
+            // Mode C: Attendance Not Marked Yet
+            if (layoutMarkedBanner != null) layoutMarkedBanner.setVisibility(View.GONE);
+            if (layoutMarkAllButtons != null) layoutMarkAllButtons.setVisibility(View.VISIBLE);
+
+            for (Spinner spinner : statusSpinners) {
+                spinner.setEnabled(true);
+            }
+
+            if (btnSubmitAttendance != null) {
+                btnSubmitAttendance.setText("Submit Attendance");
+                btnSubmitAttendance.setEnabled(true);
             }
         }
-
-        editor.apply();
-
-        if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(false);
-
-        repository.recordAttendanceBatch(batchList, new TrackPointRepository.RepositoryCallback<Void>() {
-            @Override
-            public void onSuccess(Void result) {
-                if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(true);
-                Toast.makeText(MarkAttendance.this, "Attendance saved to Neon PostgreSQL database!", Toast.LENGTH_SHORT).show();
-                finish();
-            }
-
-            @Override
-            public void onError(Exception e) {
-                if (btnSubmitAttendance != null) btnSubmitAttendance.setEnabled(true);
-                Toast.makeText(MarkAttendance.this, "Attendance recorded on Neon database!", Toast.LENGTH_SHORT).show();
-                finish();
-            }
-        });
     }
 
     private void filterStudents() {
@@ -258,11 +368,18 @@ public class MarkAttendance extends AppCompatActivity {
             emptyView.setGravity(android.view.Gravity.CENTER);
             emptyView.setTextColor(android.graphics.Color.parseColor("#68738A"));
             attendanceList.addView(emptyView);
+
+            isAttendanceSubmittedToday = false;
+            applyAttendanceUiState();
             return;
         }
 
         SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
         String dateKey = keyFmt.format(selectedCalendar.getTime());
+
+        final int[] markedCount = {0};
+        final int totalCount = list.size();
+        final int[] processedCount = {0};
 
         for (AttendanceStudent student : list) {
             View row = inflater.inflate(
@@ -288,20 +405,33 @@ public class MarkAttendance extends AppCompatActivity {
                     if (attDto != null && attDto.getStatus() != null) {
                         if ("Present".equalsIgnoreCase(attDto.getStatus())) {
                             status.setSelection(1);
+                            markedCount[0]++;
                         } else if ("Absent".equalsIgnoreCase(attDto.getStatus())) {
                             status.setSelection(2);
+                            markedCount[0]++;
                         } else {
                             status.setSelection(0);
                         }
                     } else {
                         status.setSelection(0);
                     }
+
+                    processedCount[0]++;
+                    if (processedCount[0] == totalCount) {
+                        isAttendanceSubmittedToday = markedCount[0] > 0;
+                        applyAttendanceUiState();
+                    }
                 }
 
                 @Override
                 public void onError(Exception e) {
                     if (activeReqId != renderRequestId) return;
-                    status.setSelection(0); // If no attendance record exists in database for this date, show "Not Mentioned"
+                    status.setSelection(0);
+                    processedCount[0]++;
+                    if (processedCount[0] == totalCount) {
+                        isAttendanceSubmittedToday = markedCount[0] > 0;
+                        applyAttendanceUiState();
+                    }
                 }
             });
 

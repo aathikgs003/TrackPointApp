@@ -113,7 +113,7 @@ public class DailyProgress extends AppCompatActivity {
         StudentRepository repo = new StudentRepository(this);
         android.content.SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
         String role = sessionPrefs.getString("logged_in_role", "STUDENT_ADMIN");
-        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         ArrayList<StudentModel> dbList;
         if ("STUDENT_ADMIN".equalsIgnoreCase(role)) {

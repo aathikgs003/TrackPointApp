@@ -17,7 +17,7 @@ public class StudentModel {
 
     public StudentModel() {
         this.password = "123";
-        this.assignedAdmin = "Aathi";
+        this.assignedAdmin = "";
         this.serverId = "";
         this.isSynced = false;
         this.updatedAt = "";
@@ -31,7 +31,7 @@ public class StudentModel {
         this.email = email;
         this.phone = phone;
         this.password = "123";
-        this.assignedAdmin = "Aathi";
+        this.assignedAdmin = "";
         this.serverId = "";
         this.isSynced = false;
         this.updatedAt = "";
@@ -45,7 +45,7 @@ public class StudentModel {
         this.email = email;
         this.phone = phone;
         this.password = password != null && !password.isEmpty() ? password : "123";
-        this.assignedAdmin = "Aathi";
+        this.assignedAdmin = "";
         this.serverId = "";
         this.isSynced = false;
         this.updatedAt = "";
@@ -59,7 +59,7 @@ public class StudentModel {
         this.email = email;
         this.phone = phone;
         this.password = password != null && !password.isEmpty() ? password : "123";
-        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "Aathi";
+        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "";
         this.serverId = "";
         this.isSynced = false;
         this.updatedAt = "";
@@ -74,7 +74,7 @@ public class StudentModel {
         this.email = email;
         this.phone = phone;
         this.password = password;
-        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "Aathi";
+        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "";
         this.serverId = serverId;
         this.isSynced = isSynced;
         this.updatedAt = updatedAt;

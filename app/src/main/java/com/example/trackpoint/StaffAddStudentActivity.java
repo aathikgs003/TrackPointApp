@@ -63,11 +63,11 @@ public class StaffAddStudentActivity extends AppCompatActivity {
             public void onSuccess(List<StudentAdminDto> adminsList) {
                 ArrayList<String> adminNames = new ArrayList<>();
                 adminNames.add("Select Student Admin");
-                if (adminsList == null || adminsList.isEmpty()) {
-                    adminNames.add("Aathi");
-                } else {
+                if (adminsList != null) {
                     for (StudentAdminDto sa : adminsList) {
-                        adminNames.add(sa.getName());
+                        if (sa.getName() != null && !adminNames.contains(sa.getName())) {
+                            adminNames.add(sa.getName());
+                        }
                     }
                 }
                 setSpinner(spAssignAdmin, adminNames.toArray(new String[0]));
@@ -75,7 +75,7 @@ public class StaffAddStudentActivity extends AppCompatActivity {
 
             @Override
             public void onError(Exception e) {
-                setSpinner(spAssignAdmin, new String[]{"Select Student Admin", "Aathi"});
+                setSpinner(spAssignAdmin, new String[]{"Select Student Admin"});
             }
         });
 
@@ -104,8 +104,6 @@ public class StaffAddStudentActivity extends AppCompatActivity {
             String year = spYear.getSelectedItem().toString();
             String assignedAdmin = spAssignAdmin.getSelectedItem().toString();
 
-            btnSaveStudent.setEnabled(false);
-
             StudentDto studentDto = new StudentDto(
                     name,
                     regNo,
@@ -117,30 +115,40 @@ public class StaffAddStudentActivity extends AppCompatActivity {
                     assignedAdmin
             );
 
-            repository.createStudent(studentDto, new TrackPointRepository.RepositoryCallback<StudentDto>() {
-                @Override
-                public void onSuccess(StudentDto result) {
-                    btnSaveStudent.setEnabled(true);
-                    Intent resultIntent = new Intent();
-                    resultIntent.putExtra("studentName", name);
-                    resultIntent.putExtra("studentId", regNo);
-                    resultIntent.putExtra("department", dept);
-                    resultIntent.putExtra("year", year);
-                    resultIntent.putExtra("assignedAdmin", assignedAdmin);
-                    resultIntent.putExtra("phone", phone);
-                    resultIntent.putExtra("email", email);
-                    setResult(RESULT_OK, resultIntent);
+            ConfirmationDialogHelper.showConfirmationDialog(
+                    this,
+                    ConfirmationDialogHelper.ActionType.CREATE,
+                    "Confirm Add Student",
+                    "Are you sure you want to add student \"" + name + "\"?",
+                    "Add Student",
+                    () -> {
+                        btnSaveStudent.setEnabled(false);
+                        repository.createStudent(studentDto, new TrackPointRepository.RepositoryCallback<StudentDto>() {
+                            @Override
+                            public void onSuccess(StudentDto result) {
+                                btnSaveStudent.setEnabled(true);
+                                Intent resultIntent = new Intent();
+                                resultIntent.putExtra("studentName", name);
+                                resultIntent.putExtra("studentId", regNo);
+                                resultIntent.putExtra("department", dept);
+                                resultIntent.putExtra("year", year);
+                                resultIntent.putExtra("assignedAdmin", assignedAdmin);
+                                resultIntent.putExtra("phone", phone);
+                                resultIntent.putExtra("email", email);
+                                setResult(RESULT_OK, resultIntent);
 
-                    Toast.makeText(StaffAddStudentActivity.this, name + " saved to Neon database!", Toast.LENGTH_SHORT).show();
-                    finish();
-                }
+                                Toast.makeText(StaffAddStudentActivity.this, name + " saved to Neon database!", Toast.LENGTH_SHORT).show();
+                                finish();
+                            }
 
-                @Override
-                public void onError(Exception e) {
-                    btnSaveStudent.setEnabled(true);
-                    Toast.makeText(StaffAddStudentActivity.this, "Failed to save student: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                }
-            });
+                            @Override
+                            public void onError(Exception e) {
+                                btnSaveStudent.setEnabled(true);
+                                Toast.makeText(StaffAddStudentActivity.this, "Failed to save student: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+            );
         });
     }
 

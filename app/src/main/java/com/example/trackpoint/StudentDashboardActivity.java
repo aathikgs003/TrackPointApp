@@ -34,7 +34,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
     LinearLayout cardTodayActivityStatus, layoutDashboardStatusBadge;
 
     TrackPointRepository repository;
-    String loggedInRegNo = "CSE22CS001";
+    String loggedInRegNo = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,7 +89,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
 
     private void loadStudentInfo() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         // Query live student profile row from Neon PostgreSQL
         repository.getStudentByRegNo(loggedInRegNo, new TrackPointRepository.RepositoryCallback<StudentDto>() {
@@ -129,7 +129,7 @@ public class StudentDashboardActivity extends AppCompatActivity {
         }
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "CSE22CS001");
+        loggedInRegNo = sessionPrefs.getString("logged_in_reg_no", "");
 
         // Query all attendance records from Neon PostgreSQL table attendance for logged in student
         repository.getAttendanceForStudent(loggedInRegNo, new TrackPointRepository.RepositoryCallback<java.util.List<AttendanceDto>>() {
@@ -295,6 +295,12 @@ public class StudentDashboardActivity extends AppCompatActivity {
             sidebar.dismiss();
             startActivity(new Intent(this, StudentReportsActivity.class));
         });
+        if (sidebarView.findViewById(R.id.menuRequestLeave) != null) {
+            sidebarView.findViewById(R.id.menuRequestLeave).setOnClickListener(v -> {
+                sidebar.dismiss();
+                startActivity(new Intent(this, StudentRequestLeaveActivity.class));
+            });
+        }
         sidebarView.findViewById(R.id.menuProfile).setOnClickListener(v -> {
             sidebar.dismiss();
             startActivity(new Intent(this, StudentProfileActivity.class));
@@ -309,13 +315,21 @@ public class StudentDashboardActivity extends AppCompatActivity {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Logout Confirmation")
                 .setMessage("Are you sure you want to logout?")
-                .setPositiveButton("Yes", (dialog, which) -> {
-                    Intent intent = new Intent(StudentDashboardActivity.this, MainActivity.class);
-                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                })
+                .setPositiveButton("Yes", (dialog, which) -> performLogout())
                 .setNegativeButton("No", (dialog, which) -> dialog.dismiss())
                 .show();
+    }
+
+    private void performLogout() {
+        com.example.trackpoint.network.TokenManager tokenManager = com.example.trackpoint.network.TokenManager.getInstance(this);
+        String refreshToken = tokenManager.getRefreshToken();
+        com.example.trackpoint.repository.TrackPointRepository.getInstance(this).logout(refreshToken, null);
+        tokenManager.clearSession(this);
+        com.example.trackpoint.network.ApiClient.resetInstance();
+
+        Intent intent = new Intent(StudentDashboardActivity.this, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 }

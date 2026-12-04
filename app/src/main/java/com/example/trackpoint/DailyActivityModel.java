@@ -11,12 +11,14 @@ public class DailyActivityModel {
     private String submitTime;
     private String status;
     private String staffRemark;
+    private String studentAdminRemark;
     private String updatedAt;
 
     public DailyActivityModel() {
         this.fileUrl = "";
         this.status = "Submitted";
         this.staffRemark = "";
+        this.studentAdminRemark = "";
         this.updatedAt = "";
     }
 
@@ -29,10 +31,11 @@ public class DailyActivityModel {
         this.submitTime = submitTime;
         this.status = "Submitted";
         this.staffRemark = "";
+        this.studentAdminRemark = "";
         this.updatedAt = "";
     }
 
-    public DailyActivityModel(long id, String studentRegNo, String dateKey, String fileName, String fileUrl, String notes, String submitTime, String status, String staffRemark, String updatedAt) {
+    public DailyActivityModel(long id, String studentRegNo, String dateKey, String fileName, String fileUrl, String notes, String submitTime, String status, String staffRemark, String studentAdminRemark, String updatedAt) {
         this.id = id;
         this.studentRegNo = studentRegNo;
         this.dateKey = dateKey;
@@ -42,6 +45,7 @@ public class DailyActivityModel {
         this.submitTime = submitTime;
         this.status = status;
         this.staffRemark = staffRemark;
+        this.studentAdminRemark = studentAdminRemark;
         this.updatedAt = updatedAt;
     }
 
@@ -110,11 +114,19 @@ public class DailyActivityModel {
     }
 
     public String getStaffRemark() {
-        return staffRemark;
+        return staffRemark != null ? staffRemark : "";
     }
 
     public void setStaffRemark(String staffRemark) {
         this.staffRemark = staffRemark;
+    }
+
+    public String getStudentAdminRemark() {
+        return studentAdminRemark != null ? studentAdminRemark : "";
+    }
+
+    public void setStudentAdminRemark(String studentAdminRemark) {
+        this.studentAdminRemark = studentAdminRemark;
     }
 
     public String getUpdatedAt() {

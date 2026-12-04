@@ -21,6 +21,7 @@ import com.example.trackpoint.network.dto.StudentDto;
 import com.example.trackpoint.repository.TrackPointRepository;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -59,23 +60,81 @@ public class StudentAdmin extends AppCompatActivity {
             findViewById(R.id.notificationButton).setOnClickListener(v -> showLogoutDialog());
         }
 
+        // Notification Bell Listener
+        if (findViewById(R.id.layoutNotificationBell) != null) {
+            findViewById(R.id.layoutNotificationBell).setOnClickListener(v -> {
+                startActivity(new Intent(StudentAdmin.this, NotificationHistoryActivity.class));
+            });
+        }
+
         // Sidebar Navigation
         View menuButton = findViewById(R.id.moreButton);
         if (menuButton != null) {
             menuButton.setOnClickListener(v -> showSidebar());
         }
+
+        setupNotificationReceiver();
+    }
+
+    private android.content.BroadcastReceiver notificationReceiver;
+
+    private void setupNotificationReceiver() {
+        notificationReceiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(android.content.Context context, Intent intent) {
+                loadUnreadCount();
+            }
+        };
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         loadDynamicDashboardData();
+        loadUnreadCount();
+        try {
+            if (notificationReceiver != null) {
+                androidx.core.content.ContextCompat.registerReceiver(this, notificationReceiver, new android.content.IntentFilter("com.example.trackpoint.NEW_NOTIFICATION"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try {
+            if (notificationReceiver != null) {
+                unregisterReceiver(notificationReceiver);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void loadUnreadCount() {
+        TextView tvBadge = findViewById(R.id.tvUnreadBadge);
+        if (tvBadge == null) return;
+
+        repository.getUnreadNotificationCount(new TrackPointRepository.RepositoryCallback<Integer>() {
+            @Override
+            public void onSuccess(Integer count) {
+                if (count != null && count > 0) {
+                    tvBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+                    tvBadge.setVisibility(View.VISIBLE);
+                } else {
+                    tvBadge.setVisibility(View.GONE);
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                tvBadge.setVisibility(View.GONE);
+            }
+        });
     }
 
     private void loadDynamicDashboardData() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
-        String loggedInAdminId = sessionPrefs.getString("logged_in_admin_id", "SADM001");
+        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
+        String loggedInAdminId = sessionPrefs.getString("logged_in_admin_id", "");
 
         final String adminName = loggedInAdminName;
 
@@ -112,7 +171,7 @@ public class StudentAdmin extends AppCompatActivity {
                 int assignedCount = 0;
                 if (studentList != null) {
                     for (StudentDto s : studentList) {
-                        if (s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName) || adminName.equalsIgnoreCase("Aathi")) {
+                        if (adminName.isEmpty() || s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName)) {
                             assignedCount++;
                         }
                     }
@@ -122,8 +181,82 @@ public class StudentAdmin extends AppCompatActivity {
                     tvStudentCount.setText(String.valueOf(assignedCount));
                 }
 
-                SimpleDateFormat dateKeyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
+                SimpleDateFormat dateKeyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.US);
                 String todayKeyStr = dateKeyFmt.format(new Date());
+
+                SimpleDateFormat monthFmt = new SimpleDateFormat("yyyy_MM", Locale.US);
+                String currentMonthPrefix = monthFmt.format(new Date());
+
+                // Fetch monthly attendance percentage matching AttendanceReport.java logic
+                if (tvAttendance != null) {
+                    tvAttendance.setText("...");
+                }
+
+                List<StudentDto> assignedStudentsList = new ArrayList<>();
+                if (studentList != null) {
+                    for (StudentDto s : studentList) {
+                        if (adminName.isEmpty() || s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName)) {
+                            assignedStudentsList.add(s);
+                        }
+                    }
+                }
+
+                if (assignedStudentsList.isEmpty()) {
+                    if (tvAttendance != null) {
+                        tvAttendance.setText("100%");
+                    }
+                } else {
+                    final int[] totalPresentSum = {0};
+                    final int[] totalAbsentSum = {0};
+                    final int[] attProcessedCount = {0};
+                    final int totalAssignedStudents = assignedStudentsList.size();
+
+                    for (StudentDto s : assignedStudentsList) {
+                        repository.getAttendanceForStudent(s.getRegisterNumber(), new TrackPointRepository.RepositoryCallback<List<com.example.trackpoint.network.dto.AttendanceDto>>() {
+                            @Override
+                            public void onSuccess(List<com.example.trackpoint.network.dto.AttendanceDto> attendanceList) {
+                                int stPresent = 0;
+                                int stAbsent = 0;
+
+                                if (attendanceList != null) {
+                                    for (com.example.trackpoint.network.dto.AttendanceDto att : attendanceList) {
+                                        if (att.getDateKey() != null && att.getDateKey().startsWith(currentMonthPrefix)) {
+                                            if ("Present".equalsIgnoreCase(att.getStatus())) {
+                                                stPresent++;
+                                            } else if ("Absent".equalsIgnoreCase(att.getStatus())) {
+                                                stAbsent++;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                totalPresentSum[0] += stPresent;
+                                totalAbsentSum[0] += stAbsent;
+
+                                attProcessedCount[0]++;
+                                if (attProcessedCount[0] == totalAssignedStudents) {
+                                    int overallTotal = totalPresentSum[0] + totalAbsentSum[0];
+                                    int overallPerc = overallTotal > 0 ? (int) Math.round(((double) totalPresentSum[0] / overallTotal) * 100) : 100;
+                                    if (tvAttendance != null) {
+                                        tvAttendance.setText(overallPerc + "%");
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                attProcessedCount[0]++;
+                                if (attProcessedCount[0] == totalAssignedStudents) {
+                                    int overallTotal = totalPresentSum[0] + totalAbsentSum[0];
+                                    int overallPerc = overallTotal > 0 ? (int) Math.round(((double) totalPresentSum[0] / overallTotal) * 100) : 100;
+                                    if (tvAttendance != null) {
+                                        tvAttendance.setText(overallPerc + "%");
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
 
                 int finalAssignedCount = assignedCount;
 
@@ -140,14 +273,13 @@ public class StudentAdmin extends AppCompatActivity {
     private void fetchTodayActivitiesCount(List<StudentDto> studentList, String adminName, String todayKeyStr, int assignedCount) {
         if (studentList == null || studentList.isEmpty()) {
             if (tvPending != null) tvPending.setText("0");
-            if (tvAttendance != null) tvAttendance.setText("100%");
             return;
         }
 
         final int[] submittedToday = {0};
 
         for (StudentDto s : studentList) {
-            if (s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName) || adminName.equalsIgnoreCase("Aathi")) {
+            if (adminName.isEmpty() || s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(adminName)) {
                 repository.getDailyActivity(s.getRegisterNumber(), todayKeyStr, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
                     @Override
                     public void onSuccess(DailyActivityDto activity) {
@@ -172,7 +304,6 @@ public class StudentAdmin extends AppCompatActivity {
 
         if (tvProgressCount != null) tvProgressCount.setText(String.valueOf(submittedToday));
         if (tvPending != null) tvPending.setText(String.valueOf(pending));
-        if (tvAttendance != null) tvAttendance.setText("95%");
     }
 
     private void showSidebar() {
@@ -180,7 +311,7 @@ public class StudentAdmin extends AppCompatActivity {
                 .inflate(R.layout.layout_student_sidebar, null);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        String loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         TextView tvSidebarAdminName = sidebarView.findViewById(R.id.tvSidebarAdminName);
         if (tvSidebarAdminName != null) tvSidebarAdminName.setText(loggedInAdminName);
@@ -226,6 +357,13 @@ public class StudentAdmin extends AppCompatActivity {
             sidebar.dismiss();
         });
 
+        if (sidebarView.findViewById(R.id.menuLeaveRequests) != null) {
+            sidebarView.findViewById(R.id.menuLeaveRequests).setOnClickListener(item -> {
+                startActivity(new Intent(StudentAdmin.this, StudentAdminLeaveRequestsActivity.class));
+                sidebar.dismiss();
+            });
+        }
+
         sidebarView.findViewById(R.id.menuProfile).setOnClickListener(item -> {
             startActivity(new Intent(StudentAdmin.this, MyProfile.class));
             sidebar.dismiss();
@@ -241,13 +379,21 @@ public class StudentAdmin extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Logout Confirmation")
                 .setMessage("Are you sure you want to logout?")
-                .setPositiveButton("Yes", (dialog, which) -> {
-                    Intent intent = new Intent(StudentAdmin.this, MainActivity.class);
-                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                })
+                .setPositiveButton("Yes", (dialog, which) -> performLogout())
                 .setNegativeButton("No", (dialog, which) -> dialog.dismiss())
                 .show();
+    }
+
+    private void performLogout() {
+        com.example.trackpoint.network.TokenManager tokenManager = com.example.trackpoint.network.TokenManager.getInstance(this);
+        String refreshToken = tokenManager.getRefreshToken();
+        com.example.trackpoint.repository.TrackPointRepository.getInstance(this).logout(refreshToken, null);
+        tokenManager.clearSession(this);
+        com.example.trackpoint.network.ApiClient.resetInstance();
+
+        Intent intent = new Intent(StudentAdmin.this, MainActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
     }
 }

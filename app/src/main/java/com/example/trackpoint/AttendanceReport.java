@@ -52,7 +52,7 @@ public class AttendanceReport extends AppCompatActivity {
     Calendar selectedDateCal;
 
     TrackPointRepository repository;
-    String loggedInAdminName = "Aathi";
+    String loggedInAdminName = "";
 
     static class StudentReportItem {
         String studentName;
@@ -79,7 +79,7 @@ public class AttendanceReport extends AppCompatActivity {
         repository = TrackPointRepository.getInstance(this);
 
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
-        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "Aathi");
+        loggedInAdminName = sessionPrefs.getString("logged_in_admin_name", "");
 
         btnBack = findViewById(R.id.btnBack);
         spStudent = findViewById(R.id.spStudent);
@@ -174,7 +174,57 @@ public class AttendanceReport extends AppCompatActivity {
     private void loadAssignedStudentsAndReport() {
         SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
         String role = sessionPrefs.getString("logged_in_role", "STUDENT_ADMIN");
+        String staffName = sessionPrefs.getString("logged_in_staff_name", "");
+        String staffId = sessionPrefs.getString("logged_in_staff_id", "");
+        if (staffName.isEmpty()) {
+            staffName = sessionPrefs.getString("logged_in_user_name", "");
+        }
+        if (staffName.isEmpty()) {
+            staffName = com.example.trackpoint.network.TokenManager.getInstance(this).getUserName();
+        }
 
+        final String finalStaffName = staffName;
+        final String finalStaffId = staffId;
+
+        if ("STAFF_ADMIN".equalsIgnoreCase(role) || !finalStaffName.isEmpty()) {
+            repository.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<com.example.trackpoint.network.dto.StudentAdminDto>>() {
+                @Override
+                public void onSuccess(List<com.example.trackpoint.network.dto.StudentAdminDto> studentAdmins) {
+                    List<String> assignedSaNamesAndIds = new ArrayList<>();
+                    if (!finalStaffName.isEmpty()) assignedSaNamesAndIds.add(finalStaffName.toLowerCase());
+                    if (!finalStaffId.isEmpty()) assignedSaNamesAndIds.add(finalStaffId.toLowerCase());
+
+                    if (studentAdmins != null) {
+                        for (com.example.trackpoint.network.dto.StudentAdminDto sa : studentAdmins) {
+                            String assignedStaff = sa.getAssignedStaffAdmin();
+                            if (assignedStaff != null && !assignedStaff.trim().isEmpty()) {
+                                if ((!finalStaffName.isEmpty() && assignedStaff.equalsIgnoreCase(finalStaffName))
+                                        || (!finalStaffId.isEmpty() && assignedStaff.equalsIgnoreCase(finalStaffId))) {
+                                    if (sa.getName() != null && !sa.getName().trim().isEmpty()) {
+                                        assignedSaNamesAndIds.add(sa.getName().trim().toLowerCase());
+                                    }
+                                    if (sa.getAdminId() != null && !sa.getAdminId().trim().isEmpty()) {
+                                        assignedSaNamesAndIds.add(sa.getAdminId().trim().toLowerCase());
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    fetchStudentsAndPopulateReport(role, assignedSaNamesAndIds);
+                }
+
+                @Override
+                public void onError(Exception e) {
+                    fetchStudentsAndPopulateReport(role, new ArrayList<>());
+                }
+            });
+        } else {
+            fetchStudentsAndPopulateReport(role, new ArrayList<>());
+        }
+    }
+
+    private void fetchStudentsAndPopulateReport(String role, List<String> assignedSaNamesAndIds) {
         repository.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
             @Override
             public void onSuccess(List<StudentDto> studentList) {
@@ -187,8 +237,14 @@ public class AttendanceReport extends AppCompatActivity {
                     for (StudentDto s : studentList) {
                         String reg = s.getRegisterNumber();
                         if (reg != null && !seenRegs.contains(reg.toLowerCase())) {
-                            boolean isAssigned = !"STUDENT_ADMIN".equalsIgnoreCase(role) ||
-                                    (s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName) || loggedInAdminName.equalsIgnoreCase("Aathi"));
+                            boolean isAssigned = false;
+                            if ("STAFF_ADMIN".equalsIgnoreCase(role) || !assignedSaNamesAndIds.isEmpty()) {
+                                String assignedAdmin = s.getAssignedAdmin();
+                                isAssigned = assignedAdmin != null && !assignedAdmin.trim().isEmpty()
+                                        && assignedSaNamesAndIds.contains(assignedAdmin.trim().toLowerCase());
+                            } else {
+                                isAssigned = loggedInAdminName.isEmpty() || s.getAssignedAdmin() == null || s.getAssignedAdmin().equalsIgnoreCase(loggedInAdminName);
+                            }
 
                             if (isAssigned) {
                                 seenRegs.add(reg.toLowerCase());

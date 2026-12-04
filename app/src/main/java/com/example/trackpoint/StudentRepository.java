@@ -28,11 +28,6 @@ public class StudentRepository {
     }
 
     public SuperAdminModel authenticateSuperAdmin(String emailOrId, String password) {
-        if (emailOrId == null || password == null) return null;
-        String lower = emailOrId.toLowerCase().trim();
-        if ((lower.equals("superadmin@gmail.com") || lower.equals("admin@gmail.com") || lower.equals("spadm001")) && (password.equals("123") || password.equals("admin"))) {
-            return new SuperAdminModel("Super Admin", "SPADM001", emailOrId, "+91 98765 43299", password);
-        }
         return null;
     }
 
@@ -45,21 +40,14 @@ public class StudentRepository {
 
     public StaffAdminModel getStaffAdminByEmail(String email) {
         if (email == null || email.isEmpty()) return null;
-        return new StaffAdminModel("Suruthika J", "STF001", "Computer Science & Engineering", email, "+91 98765 43200");
+        return new StaffAdminModel("", "", "", email, "");
     }
 
     public ArrayList<StaffAdminModel> getAllStaffAdmins() {
-        ArrayList<StaffAdminModel> list = new ArrayList<>();
-        list.add(new StaffAdminModel("Suruthika J", "STF001", "Computer Science & Engineering", "suruthika@gmail.com", "+91 98765 43200"));
-        return list;
+        return new ArrayList<>();
     }
 
     public StaffAdminModel authenticateStaffAdmin(String emailOrId, String password) {
-        if (emailOrId == null || password == null) return null;
-        String lower = emailOrId.toLowerCase().trim();
-        if ((lower.equals("suruthika@gmail.com") || lower.equals("stf001")) && (password.equals("123") || password.equals("admin"))) {
-            return new StaffAdminModel("Suruthika J", "STF001", "Computer Science & Engineering", emailOrId, "+91 98765 43200");
-        }
         return null;
     }
 
@@ -91,13 +79,11 @@ public class StudentRepository {
 
     public StudentModel getStudentByRegNo(String regNoOrEmail) {
         if (regNoOrEmail == null || regNoOrEmail.isEmpty()) return null;
-        return new StudentModel("Arun Kumar", regNoOrEmail, "CSE", "III Year", "arun@gmail.com", "98765 43210");
+        return new StudentModel("", regNoOrEmail, "", "", "", "");
     }
 
     public ArrayList<StudentModel> getAllStudents() {
-        ArrayList<StudentModel> list = new ArrayList<>();
-        list.add(new StudentModel("Arun Kumar", "CSE22CS001", "CSE", "III Year", "arun@gmail.com", "98765 43210"));
-        return list;
+        return new ArrayList<>();
     }
 
     public ArrayList<StudentModel> searchAndFilterStudents(String query, String department, String year) {
@@ -113,11 +99,6 @@ public class StudentRepository {
     }
 
     public StudentModel authenticateStudent(String emailOrRegNo, String password) {
-        if (emailOrRegNo == null || password == null) return null;
-        String lower = emailOrRegNo.toLowerCase().trim();
-        if ((lower.equals("arun@gmail.com") || lower.equals("cse22cs001")) && (password.equals("123") || password.equals("admin"))) {
-            return new StudentModel("Arun Kumar", "CSE22CS001", "CSE", "III Year", emailOrRegNo, "98765 43210");
-        }
         return null;
     }
 
@@ -133,13 +114,11 @@ public class StudentRepository {
 
     public StudentAdminModel getStudentAdminById(String adminIdOrEmail) {
         if (adminIdOrEmail == null || adminIdOrEmail.isEmpty()) return null;
-        return new StudentAdminModel("Aathi", "SADM001", "CSE", "III Year", "aathi@gmail.com", "98765 43201");
+        return new StudentAdminModel("", adminIdOrEmail, "", "", "", "");
     }
 
     public ArrayList<StudentAdminModel> getAllStudentAdmins() {
-        ArrayList<StudentAdminModel> list = new ArrayList<>();
-        list.add(new StudentAdminModel("Aathi", "SADM001", "CSE", "III Year", "aathi@gmail.com", "98765 43201"));
-        return list;
+        return new ArrayList<>();
     }
 
     public ArrayList<StudentAdminModel> getStudentAdminsForStaff(String staffName) {
@@ -159,11 +138,6 @@ public class StudentRepository {
     }
 
     public StudentAdminModel authenticateStudentAdmin(String emailOrId, String password) {
-        if (emailOrId == null || password == null) return null;
-        String lower = emailOrId.toLowerCase().trim();
-        if ((lower.equals("aathi@gmail.com") || lower.equals("sadm001")) && (password.equals("123") || password.equals("admin"))) {
-            return new StudentAdminModel("Aathi", "SADM001", "CSE", "III Year", emailOrId, "98765 43201");
-        }
         return null;
     }
 

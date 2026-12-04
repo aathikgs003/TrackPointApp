@@ -162,6 +162,47 @@
                     android:layout_marginVertical="14dp"
                     android:background="#EEEEF3" />
 
+                <!-- ROW 1B: SUPER ADMIN ID -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_pin_badge"
+                        app:tint="#344054"
+                        android:contentDescription="Admin ID Icon" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:text="Super Admin ID"
+                        android:textColor="#68738A"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvSuperAdminId"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="SPADM001"
+                        android:textColor="#18233F"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:gravity="end" />
+
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="14dp"
+                    android:background="#EEEEF3" />
+
                 <!-- ROW 2: EMAIL -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -287,13 +328,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="20dp"
-                android:layout_marginBottom="20dp"
+                android:layout_marginBottom="12dp"
                 android:text="Edit Profile"
                 android:textColor="#4935B8"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 android:textAllCaps="false"
                 android:backgroundTint="#EFE8FF"
+                app:cornerRadius="12dp"
+                app:strokeWidth="0dp" />
+
+            <!-- CHANGE PASSWORD BUTTON -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnChangePassword"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginBottom="20dp"
+                android:text="Change Password"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textAllCaps="false"
+                android:backgroundTint="#4935B8"
                 app:cornerRadius="12dp"
                 app:strokeWidth="0dp" />
 

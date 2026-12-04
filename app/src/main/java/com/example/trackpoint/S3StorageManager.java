@@ -93,6 +93,11 @@ public class S3StorageManager {
                     return;
                 }
 
+                if (S3Config.ACCESS_KEY_ID == null || S3Config.ACCESS_KEY_ID.trim().isEmpty() || S3Config.ACCESS_KEY_ID.contains("<YOUR")) {
+                    notifyError(callback, new IllegalStateException("AWS S3 Access Key ID is not configured on client device"));
+                    return;
+                }
+
                 String fileName = getFileNameFromUri(context, fileUri);
                 String mimeType = context.getContentResolver().getType(fileUri);
                 if (mimeType == null) {

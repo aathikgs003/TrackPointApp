@@ -25,8 +25,12 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.StudentAdminDto;
 import com.example.trackpoint.network.dto.StudentDto;
 import com.example.trackpoint.repository.TrackPointRepository;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class StaffStudentDetails extends AppCompatActivity {
 
@@ -35,15 +39,16 @@ public class StaffStudentDetails extends AppCompatActivity {
     private TextView txtAttendance, txtProgress, txtTasks;
 
     private TrackPointRepository repository;
-    private String currentStudentId = "CSE22CS001";
-    private String currentStudentName = "Arun Kumar";
-    private String currentDepartment = "CSE";
-    private String currentYear = "III Year";
-    private String currentPhone = "98765 43210";
-    private String currentEmail = "arun@college.edu";
+    private String currentStudentId = "";
+    private String currentStudentName = "";
+    private String currentDepartment = "";
+    private String currentYear = "";
+    private String currentPhone = "";
+    private String currentEmail = "";
+    private String currentAssignedAdmin = "";
 
-    private static final String[] DEPARTMENTS = {"CSE", "AI & DS", "ECE", "IT", "MECH"};
-    private static final String[] YEARS = {"I Year", "II Year", "III Year", "IV Year"};
+    private static final String[] DEPARTMENTS = {"Select Department", "CSE", "AI & DS", "ECE", "IT", "MECH"};
+    private static final String[] YEARS = {"Select Year", "I Year", "II Year", "III Year", "IV Year"};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,6 +99,11 @@ public class StaffStudentDetails extends AppCompatActivity {
 
             String em = intent.getStringExtra("email");
             if (em != null && !em.isEmpty()) currentEmail = em;
+
+            String admin = intent.getStringExtra("assignedAdmin");
+            if (admin == null) admin = intent.getStringExtra("studentAdmin");
+            if (admin == null) admin = intent.getStringExtra("adminName");
+            if (admin != null && !admin.isEmpty()) currentAssignedAdmin = admin;
         }
 
         btnBack.setOnClickListener(v -> finish());
@@ -106,13 +116,16 @@ public class StaffStudentDetails extends AppCompatActivity {
             btnDeleteStudent.setOnClickListener(v -> showDeleteConfirmationDialog());
         }
 
-        findViewById(R.id.btnViewStudentWeeklySubmissions).setOnClickListener(v -> {
-            Intent historyIntent = new Intent(StaffStudentDetails.this, StaffProgressHistory.class);
-            historyIntent.putExtra("studentId", currentStudentId);
-            historyIntent.putExtra("studentName", currentStudentName);
-            historyIntent.putExtra("weeklyOnly", true);
-            startActivity(historyIntent);
-        });
+        View btnWeekly = findViewById(R.id.btnViewStudentWeeklySubmissions);
+        if (btnWeekly != null) {
+            btnWeekly.setOnClickListener(v -> {
+                Intent historyIntent = new Intent(StaffStudentDetails.this, StaffProgressHistory.class);
+                historyIntent.putExtra("studentId", currentStudentId);
+                historyIntent.putExtra("studentName", currentStudentName);
+                historyIntent.putExtra("weeklyOnly", true);
+                startActivity(historyIntent);
+            });
+        }
     }
 
     @Override
@@ -122,22 +135,27 @@ public class StaffStudentDetails extends AppCompatActivity {
     }
 
     private void loadStudentDetails() {
+        if (currentStudentId == null || currentStudentId.isEmpty()) return;
+
         repository.getStudentByRegNo(currentStudentId, new TrackPointRepository.RepositoryCallback<StudentDto>() {
             @Override
             public void onSuccess(StudentDto student) {
                 if (student != null) {
-                    currentStudentName = student.getName();
-                    currentDepartment = student.getDepartment();
-                    currentYear = student.getYear();
-                    currentPhone = student.getPhone();
-                    currentEmail = student.getEmail();
+                    if (student.getName() != null) currentStudentName = student.getName();
+                    if (student.getDepartment() != null) currentDepartment = student.getDepartment();
+                    if (student.getYear() != null) currentYear = student.getYear();
+                    if (student.getPhone() != null) currentPhone = student.getPhone();
+                    if (student.getEmail() != null) currentEmail = student.getEmail();
+                    if (student.getAssignedAdmin() != null && !student.getAssignedAdmin().isEmpty()) {
+                        currentAssignedAdmin = student.getAssignedAdmin();
+                    }
 
-                    if (txtStudentName != null) txtStudentName.setText(student.getName());
+                    if (txtStudentName != null) txtStudentName.setText(currentStudentName);
                     if (txtStudentId != null) txtStudentId.setText(student.getRegisterNumber());
-                    if (txtDepartment != null) txtDepartment.setText(student.getDepartment());
-                    if (txtYear != null) txtYear.setText(student.getYear());
-                    if (txtPhone != null) txtPhone.setText(student.getPhone());
-                    if (txtEmail != null) txtEmail.setText(student.getEmail());
+                    if (txtDepartment != null) txtDepartment.setText(currentDepartment);
+                    if (txtYear != null) txtYear.setText(currentYear);
+                    if (txtPhone != null) txtPhone.setText(currentPhone);
+                    if (txtEmail != null) txtEmail.setText(currentEmail);
                     if (txtAttendance != null) txtAttendance.setText("95%");
                     if (txtProgress != null) txtProgress.setText("90%");
                     if (txtTasks != null) txtTasks.setText("1");
@@ -184,7 +202,7 @@ public class StaffStudentDetails extends AppCompatActivity {
         header.addView(headerIcon);
         header.addView(tvTitle);
 
-        // Body
+        // Body (Form fields styled identical to Student Add Form)
         ScrollView scrollView = new ScrollView(this);
         scrollView.setBackgroundColor(Color.WHITE);
         LinearLayout bodyLayout = new LinearLayout(this);
@@ -194,39 +212,39 @@ public class StaffStudentDetails extends AppCompatActivity {
         bodyLayout.setPadding(padding, dpToPx(16), padding, dpToPx(16));
         scrollView.addView(bodyLayout);
 
+        // 1. Student Name
         bodyLayout.addView(createFieldLabel("Student Name *"));
-        final EditText edtName = createStyledEditText("Name", currentStudentName != null ? currentStudentName : "", InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
+        final EditText edtName = createStyledEditText("Enter student name", currentStudentName != null ? currentStudentName : "", InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
         bodyLayout.addView(edtName);
 
-        bodyLayout.addView(createFieldLabel("Email Address *"));
-        final EditText edtEmail = createStyledEditText("Email Address", currentEmail != null ? currentEmail : "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        bodyLayout.addView(edtEmail);
+        // 2. Register Number
+        bodyLayout.addView(createFieldLabel("Register / Roll No *"));
+        final EditText edtRegNo = createStyledEditText("Enter register number", currentStudentId != null ? currentStudentId : "", InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        edtRegNo.setEnabled(false); // Locked during edit to preserve unique key
+        bodyLayout.addView(edtRegNo);
 
-        bodyLayout.addView(createFieldLabel("Phone Number *"));
-        final EditText edtPhone = createStyledEditText("Phone Number", currentPhone != null ? currentPhone : "", InputType.TYPE_CLASS_PHONE);
-        bodyLayout.addView(edtPhone);
-
+        // 3. Department
         bodyLayout.addView(createFieldLabel("Department *"));
         final Spinner spDept = createStyledSpinner();
         ArrayAdapter<String> deptAdapter = new ArrayAdapter<String>(this, R.layout.spinner_item, DEPARTMENTS) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#18233F"));
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
                 return view;
             }
 
             @Override
             public View getDropDownView(int position, View convertView, ViewGroup parent) {
                 TextView view = (TextView) super.getDropDownView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#17112D"));
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
                 return view;
             }
         };
         deptAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
         spDept.setAdapter(deptAdapter);
         if (currentDepartment != null) {
-            for (int i = 0; i < DEPARTMENTS.length; i++) {
+            for (int i = 1; i < DEPARTMENTS.length; i++) {
                 if (DEPARTMENTS[i].equalsIgnoreCase(currentDepartment)) {
                     spDept.setSelection(i);
                     break;
@@ -235,27 +253,28 @@ public class StaffStudentDetails extends AppCompatActivity {
         }
         bodyLayout.addView(spDept);
 
+        // 4. Year
         bodyLayout.addView(createFieldLabel("Year *"));
         final Spinner spYear = createStyledSpinner();
         ArrayAdapter<String> yearAdapter = new ArrayAdapter<String>(this, R.layout.spinner_item, YEARS) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#18233F"));
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
                 return view;
             }
 
             @Override
             public View getDropDownView(int position, View convertView, ViewGroup parent) {
                 TextView view = (TextView) super.getDropDownView(position, convertView, parent);
-                view.setTextColor(Color.parseColor("#17112D"));
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
                 return view;
             }
         };
         yearAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
         spYear.setAdapter(yearAdapter);
         if (currentYear != null) {
-            for (int i = 0; i < YEARS.length; i++) {
+            for (int i = 1; i < YEARS.length; i++) {
                 if (YEARS[i].equalsIgnoreCase(currentYear)) {
                     spYear.setSelection(i);
                     break;
@@ -264,7 +283,98 @@ public class StaffStudentDetails extends AppCompatActivity {
         }
         bodyLayout.addView(spYear);
 
-        // Footer
+        // 5. Assign Student Admin (Dynamically populated from Database)
+        bodyLayout.addView(createFieldLabel("Assign Student Admin *"));
+        final Spinner spAssignAdmin = createStyledSpinner();
+
+        ArrayList<String> initialAdmins = new ArrayList<>();
+        initialAdmins.add("Select Student Admin");
+        if (currentAssignedAdmin != null && !currentAssignedAdmin.isEmpty()) {
+            initialAdmins.add(currentAssignedAdmin);
+        }
+
+        ArrayAdapter<String> initialAdapter = new ArrayAdapter<String>(this, R.layout.spinner_item, initialAdmins) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
+                return view;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
+                return view;
+            }
+        };
+        initialAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        spAssignAdmin.setAdapter(initialAdapter);
+        if (initialAdmins.size() > 1) {
+            spAssignAdmin.setSelection(1);
+        }
+        bodyLayout.addView(spAssignAdmin);
+
+        // Fetch live Student Admins from Neon DB to populate the spinner
+        repository.getAllStudentAdmins(new TrackPointRepository.RepositoryCallback<List<StudentAdminDto>>() {
+            @Override
+            public void onSuccess(List<StudentAdminDto> adminsList) {
+                ArrayList<String> adminNames = new ArrayList<>();
+                adminNames.add("Select Student Admin");
+                if (adminsList != null) {
+                    for (StudentAdminDto sa : adminsList) {
+                        if (sa.getName() != null && !adminNames.contains(sa.getName())) {
+                            adminNames.add(sa.getName());
+                        }
+                    }
+                }
+                if (currentAssignedAdmin != null && !currentAssignedAdmin.isEmpty() && !adminNames.contains(currentAssignedAdmin)) {
+                    adminNames.add(currentAssignedAdmin);
+                }
+
+                ArrayAdapter<String> liveAdapter = new ArrayAdapter<String>(StaffStudentDetails.this, R.layout.spinner_item, adminNames) {
+                    @Override
+                    public View getView(int position, View convertView, ViewGroup parent) {
+                        TextView view = (TextView) super.getView(position, convertView, parent);
+                        view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#18233F"));
+                        return view;
+                    }
+
+                    @Override
+                    public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                        TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                        view.setTextColor(position == 0 ? Color.parseColor("#888888") : Color.parseColor("#17112D"));
+                        return view;
+                    }
+                };
+                liveAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+                spAssignAdmin.setAdapter(liveAdapter);
+
+                if (currentAssignedAdmin != null && !currentAssignedAdmin.isEmpty()) {
+                    for (int i = 1; i < adminNames.size(); i++) {
+                        if (adminNames.get(i).equalsIgnoreCase(currentAssignedAdmin)) {
+                            spAssignAdmin.setSelection(i);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {}
+        });
+
+        // 6. Phone Number
+        bodyLayout.addView(createFieldLabel("Phone Number *"));
+        final EditText edtPhone = createStyledEditText("Enter phone number", currentPhone != null ? currentPhone : "", InputType.TYPE_CLASS_PHONE);
+        bodyLayout.addView(edtPhone);
+
+        // 7. Email Address
+        bodyLayout.addView(createFieldLabel("Email Address *"));
+        final EditText edtEmail = createStyledEditText("Enter student email", currentEmail != null ? currentEmail : "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        bodyLayout.addView(edtEmail);
+
+        // Footer Buttons
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.setBackgroundColor(Color.WHITE);
@@ -312,13 +422,19 @@ public class StaffStudentDetails extends AppCompatActivity {
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
             String newName = edtName.getText().toString().trim();
+            String newRegNo = edtRegNo.getText().toString().trim();
             String newEmail = edtEmail.getText().toString().trim();
             String newPhone = edtPhone.getText().toString().trim();
-            String newDept = spDept.getSelectedItem() != null ? spDept.getSelectedItem().toString() : "CSE";
-            String newYear = spYear.getSelectedItem() != null ? spYear.getSelectedItem().toString() : "III Year";
+            String newDept = spDept.getSelectedItemPosition() > 0 ? spDept.getSelectedItem().toString() : "";
+            String newYear = spYear.getSelectedItemPosition() > 0 ? spYear.getSelectedItem().toString() : "";
+            String selectedAdmin = spAssignAdmin.getSelectedItemPosition() > 0 ? spAssignAdmin.getSelectedItem().toString() : "";
 
-            if (newName.isEmpty() || newEmail.isEmpty() || newPhone.isEmpty()) {
-                Toast.makeText(this, "Please fill in all fields", Toast.LENGTH_SHORT).show();
+            if (newName.isEmpty() || newRegNo.isEmpty() || newEmail.isEmpty() || newPhone.isEmpty()
+                    || spDept.getSelectedItemPosition() == 0
+                    || spYear.getSelectedItemPosition() == 0
+                    || spAssignAdmin.getSelectedItemPosition() == 0
+                    || selectedAdmin.equals("Select Student Admin")) {
+                Toast.makeText(this, "Please fill in all required fields", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -327,53 +443,72 @@ public class StaffStudentDetails extends AppCompatActivity {
                 return;
             }
 
+            String formattedPhone = newPhone.startsWith("+91") ? newPhone : "+91 " + newPhone;
+
             StudentDto studentDto = new StudentDto(
                     newName,
-                    currentStudentId,
+                    newRegNo,
                     newDept,
                     newYear,
                     newEmail,
-                    newPhone,
+                    formattedPhone,
                     "123",
-                    "Aathi"
+                    selectedAdmin
             );
 
-            repository.updateStudent(currentStudentId, studentDto, new TrackPointRepository.RepositoryCallback<StudentDto>() {
-                @Override
-                public void onSuccess(StudentDto result) {
-                    currentStudentName = newName;
-                    currentEmail = newEmail;
-                    currentPhone = newPhone;
-                    currentDepartment = newDept;
-                    currentYear = newYear;
+            ConfirmationDialogHelper.showConfirmationDialog(
+                    this,
+                    ConfirmationDialogHelper.ActionType.UPDATE,
+                    "Confirm Update Student",
+                    "Are you sure you want to save changes for " + newName + "?",
+                    "Save Changes",
+                    () -> {
+                        btnSave.setEnabled(false);
+                        repository.updateStudent(currentStudentId, studentDto, new TrackPointRepository.RepositoryCallback<StudentDto>() {
+                            @Override
+                            public void onSuccess(StudentDto result) {
+                                btnSave.setEnabled(true);
+                                currentStudentId = newRegNo;
+                                currentStudentName = newName;
+                                currentEmail = newEmail;
+                                currentPhone = formattedPhone;
+                                currentDepartment = newDept;
+                                currentYear = newYear;
+                                currentAssignedAdmin = selectedAdmin;
 
-                    loadStudentDetails();
-                    setResult(RESULT_OK);
-                    Toast.makeText(StaffStudentDetails.this, "Student profile updated on Neon database!", Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                }
+                                loadStudentDetails();
+                                setResult(RESULT_OK);
+                                Toast.makeText(StaffStudentDetails.this, "Student profile updated on Neon database!", Toast.LENGTH_SHORT).show();
+                                dialog.dismiss();
+                            }
 
-                @Override
-                public void onError(Exception e) {
-                    Toast.makeText(StaffStudentDetails.this, "Failed to update student: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                }
-            });
+                            @Override
+                            public void onError(Exception e) {
+                                btnSave.setEnabled(true);
+                                Toast.makeText(StaffStudentDetails.this, "Failed to update student: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+            );
         });
 
         dialog.show();
     }
 
     private void showDeleteConfirmationDialog() {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Confirm Deletion")
-                .setMessage("Are you sure you want to remove " + (currentStudentName != null ? currentStudentName : "this Student") + " from Neon database? This action cannot be undone.")
-                .setPositiveButton("Remove", (d, which) -> {
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.DELETE,
+                "Confirm Delete Student",
+                "Are you sure you want to remove " + (currentStudentName != null && !currentStudentName.isEmpty() ? currentStudentName : "this Student") + " from Neon database? This action cannot be undone.",
+                "Delete Student",
+                () -> {
                     if (currentStudentId != null && !currentStudentId.isEmpty()) {
                         repository.deleteStudent(currentStudentId, new TrackPointRepository.RepositoryCallback<Void>() {
                             @Override
                             public void onSuccess(Void result) {
                                 setResult(RESULT_OK);
-                                Toast.makeText(StaffStudentDetails.this, (currentStudentName != null ? currentStudentName : "Student") + " removed from Neon database!", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(StaffStudentDetails.this, (currentStudentName != null && !currentStudentName.isEmpty() ? currentStudentName : "Student") + " removed from Neon database!", Toast.LENGTH_SHORT).show();
                                 finish();
                             }
 
@@ -383,18 +518,8 @@ public class StaffStudentDetails extends AppCompatActivity {
                             }
                         });
                     }
-                })
-                .setNegativeButton("Cancel", (d, which) -> d.dismiss())
-                .create();
-
-        dialog.show();
-        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null) {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Color.parseColor("#DC3545"));
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTypeface(null, Typeface.BOLD);
-        }
-        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null) {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.parseColor("#68738A"));
-        }
+                }
+        );
     }
 
     private TextView createFieldLabel(String labelText) {

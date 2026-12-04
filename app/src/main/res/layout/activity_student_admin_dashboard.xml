@@ -63,6 +63,39 @@
 
         </LinearLayout>
 
+        <!-- NOTIFICATION BELL CONTAINER -->
+        <FrameLayout
+            android:id="@+id/layoutNotificationBell"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="8dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/imgNotificationBell"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
+                android:src="@drawable/notification_symbol"
+                app:tint="@color/white"
+                android:contentDescription="Notifications" />
+
+            <TextView
+                android:id="@+id/tvUnreadBadge"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="top|end"
+                android:background="@drawable/badge_circle"
+                android:gravity="center"
+                android:text="0"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
         <ImageView
             android:id="@+id/notificationButton"
             android:layout_width="28dp"

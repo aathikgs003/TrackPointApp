@@ -43,32 +43,130 @@ public class RemoteTrackPointRepository {
             return;
         }
 
-        // 1. Upload to Backblaze B2 via S3StorageManager
-        s3Manager.uploadFile(context, fileUri, studentRegNo, dateKey, new S3StorageManager.S3UploadCallback() {
-            @Override
-            public void onSuccess(String objectKey, String presignedUrl) {
-                String fileName = objectKey.contains("_") ? objectKey.substring(objectKey.indexOf("_") + 1) : "upload_file";
+        if (com.example.trackpoint.S3Config.ACCESS_KEY_ID != null &&
+            !com.example.trackpoint.S3Config.ACCESS_KEY_ID.trim().isEmpty() &&
+            !com.example.trackpoint.S3Config.ACCESS_KEY_ID.contains("<YOUR")) {
 
-                // 2. Prepare DTO containing B2 S3 object key + presigned URL
-                DailyActivityDto dto = new DailyActivityDto(
-                        studentRegNo,
-                        dateKey,
-                        fileName,
-                        objectKey,     // Saved to file_key column in Neon
-                        presignedUrl,  // Presigned URL
-                        notes,
-                        submitTime
-                );
+            s3Manager.uploadFile(context, fileUri, studentRegNo, dateKey, new S3StorageManager.S3UploadCallback() {
+                @Override
+                public void onSuccess(String objectKey, String presignedUrl) {
+                    String fileName = objectKey.contains("_") ? objectKey.substring(objectKey.indexOf("_") + 1) : "upload_file";
+                    DailyActivityDto dto = new DailyActivityDto(
+                            studentRegNo,
+                            dateKey,
+                            fileName,
+                            objectKey,
+                            presignedUrl,
+                            notes,
+                            submitTime
+                    );
+                    saveToNeon(dto, callback);
+                }
 
-                // 3. Save Record into Neon PostgreSQL Database via Retrofit
-                saveToNeon(dto, callback);
+                @Override
+                public void onError(Exception e) {
+                    uploadViaBackendMultipart(context, fileUri, studentRegNo, dateKey, notes, submitTime, callback);
+                }
+            });
+        } else {
+            uploadViaBackendMultipart(context, fileUri, studentRegNo, dateKey, notes, submitTime, callback);
+        }
+    }
+
+    private void uploadViaBackendMultipart(Context context, Uri fileUri, String studentRegNo, String dateKey, String notes, String submitTime, RepositoryCallback<DailyActivityDto> callback) {
+        try {
+            String fileName = getFileNameFromUri(context, fileUri);
+            java.io.File tempFile = createTempFileFromUri(context, fileUri, fileName);
+            if (tempFile == null || !tempFile.exists()) {
+                if (callback != null) callback.onError(new Exception("Failed to prepare file for upload"));
+                return;
             }
 
-            @Override
-            public void onError(Exception e) {
-                if (callback != null) callback.onError(e);
+            String mimeType = context.getContentResolver().getType(fileUri);
+            if (mimeType == null || mimeType.isEmpty()) {
+                mimeType = fileName.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
             }
-        });
+
+            okhttp3.RequestBody fileRequestBody = okhttp3.RequestBody.create(
+                    tempFile,
+                    okhttp3.MediaType.parse(mimeType)
+            );
+
+            okhttp3.MultipartBody.Part filePart = okhttp3.MultipartBody.Part.createFormData("file", fileName, fileRequestBody);
+
+            okhttp3.RequestBody regNoPart = okhttp3.RequestBody.create(studentRegNo != null ? studentRegNo : "", okhttp3.MediaType.parse("text/plain"));
+            okhttp3.RequestBody dateKeyPart = okhttp3.RequestBody.create(dateKey != null ? dateKey : "", okhttp3.MediaType.parse("text/plain"));
+            okhttp3.RequestBody notesPart = okhttp3.RequestBody.create(notes != null ? notes : "", okhttp3.MediaType.parse("text/plain"));
+            okhttp3.RequestBody submitTimePart = okhttp3.RequestBody.create(submitTime != null ? submitTime : "", okhttp3.MediaType.parse("text/plain"));
+
+            apiService.uploadDailyActivityMultipart(filePart, regNoPart, dateKeyPart, notesPart, submitTimePart).enqueue(new Callback<DailyActivityDto>() {
+                @Override
+                public void onResponse(Call<DailyActivityDto> call, Response<DailyActivityDto> response) {
+                    if (tempFile.exists()) {
+                        tempFile.delete();
+                    }
+                    if (response.isSuccessful() && response.body() != null) {
+                        if (callback != null) callback.onSuccess(response.body());
+                    } else {
+                        if (callback != null) callback.onError(new Exception("Server Upload Error (" + response.code() + ")"));
+                    }
+                }
+
+                @Override
+                public void onFailure(Call<DailyActivityDto> call, Throwable t) {
+                    if (tempFile.exists()) {
+                        tempFile.delete();
+                    }
+                    if (callback != null) callback.onError(new Exception("Network error: " + t.getMessage(), t));
+                }
+            });
+        } catch (Exception e) {
+            if (callback != null) callback.onError(e);
+        }
+    }
+
+    private java.io.File createTempFileFromUri(Context context, Uri uri, String fileName) {
+        try {
+            java.io.File tempFile = new java.io.File(context.getCacheDir(), "upload_" + System.currentTimeMillis() + "_" + fileName);
+            try (java.io.InputStream inputStream = context.getContentResolver().openInputStream(uri);
+                 java.io.FileOutputStream outputStream = new java.io.FileOutputStream(tempFile)) {
+                if (inputStream != null) {
+                    byte[] buffer = new byte[8192];
+                    int bytesRead;
+                    while ((bytesRead = inputStream.read(buffer)) != -1) {
+                        outputStream.write(buffer, 0, bytesRead);
+                    }
+                }
+            }
+            return tempFile;
+        } catch (Exception e) {
+            android.util.Log.e("RemoteTrackPointRepo", "Error creating temp file from Uri: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private String getFileNameFromUri(Context context, Uri uri) {
+        String result = null;
+        if (uri != null && uri.getScheme() != null && uri.getScheme().equals("content")) {
+            try (android.database.Cursor cursor = context.getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex != -1) {
+                        result = cursor.getString(nameIndex);
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        if (result == null && uri != null) {
+            result = uri.getPath();
+            int cut = result != null ? result.lastIndexOf('/') : -1;
+            if (cut != -1) {
+                result = result.substring(cut + 1);
+            }
+        }
+        return result != null ? result : "upload_file";
     }
 
     private void saveToNeon(DailyActivityDto dto, RepositoryCallback<DailyActivityDto> callback) {
@@ -99,10 +197,14 @@ public class RemoteTrackPointRepository {
                 if (response.isSuccessful() && response.body() != null) {
                     DailyActivityDto activity = response.body();
 
-                    // Dynamically generate fresh 1-hour presigned URL from Backblaze B2 using stored file_key
-                    if (activity.getFileKey() != null && !activity.getFileKey().isEmpty()) {
+                    if ((activity.getFileUrl() == null || activity.getFileUrl().trim().isEmpty()) &&
+                        activity.getFileKey() != null && !activity.getFileKey().isEmpty() &&
+                        com.example.trackpoint.S3Config.ACCESS_KEY_ID != null &&
+                        !com.example.trackpoint.S3Config.ACCESS_KEY_ID.trim().isEmpty()) {
                         String freshPresignedUrl = s3Manager.generatePresignedUrl(activity.getFileKey(), 60);
-                        activity.setFileUrl(freshPresignedUrl);
+                        if (freshPresignedUrl != null && !freshPresignedUrl.isEmpty()) {
+                            activity.setFileUrl(freshPresignedUrl);
+                        }
                     }
 
                     if (callback != null) callback.onSuccess(activity);
@@ -160,7 +262,25 @@ public class RemoteTrackPointRepository {
     }
 
     public void updateStaffRemark(String studentRegNo, String dateKey, String remark, RepositoryCallback<DailyActivityDto> callback) {
-        apiService.updateStaffRemark(studentRegNo, dateKey, remark).enqueue(new Callback<DailyActivityDto>() {
+        apiService.updateRemark(studentRegNo, dateKey, remark, "STAFF_ADMIN").enqueue(new Callback<DailyActivityDto>() {
+            @Override
+            public void onResponse(Call<DailyActivityDto> call, Response<DailyActivityDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Update remark failed: " + response.code()));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<DailyActivityDto> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void updateStudentAdminRemark(String studentRegNo, String dateKey, String remark, RepositoryCallback<DailyActivityDto> callback) {
+        apiService.updateRemark(studentRegNo, dateKey, remark, "STUDENT_ADMIN").enqueue(new Callback<DailyActivityDto>() {
             @Override
             public void onResponse(Call<DailyActivityDto> call, Response<DailyActivityDto> response) {
                 if (response.isSuccessful() && response.body() != null) {

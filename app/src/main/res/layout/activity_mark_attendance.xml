@@ -111,8 +111,57 @@
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"/>
 
+                <!-- MARKED ATTENDANCE BANNER -->
+                <LinearLayout
+                    android:id="@+id/layoutMarkedBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="12dp"
+                    android:background="@drawable/card_green"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/imgMarkedBannerIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/check_circle_symbol"
+                        app:tint="#10B23E"
+                        android:contentDescription="Marked Icon" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginStart="10dp">
+
+                        <TextView
+                            android:id="@+id/tvMarkedBannerTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Today's Attendance Marked"
+                            android:textColor="#10B23E"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvMarkedBannerSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="#34415B"
+                            android:textSize="11sp"
+                            android:layout_marginTop="1dp" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
                 <!-- MARK ALL BUTTONS -->
                 <LinearLayout
+                    android:id="@+id/layoutMarkAllButtons"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:orientation="horizontal">

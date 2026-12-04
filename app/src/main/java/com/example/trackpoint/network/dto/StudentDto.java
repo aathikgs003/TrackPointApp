@@ -30,6 +30,12 @@ public class StudentDto {
     @SerializedName("assigned_admin")
     private String assignedAdmin;
 
+    @SerializedName("assigned_admin_name")
+    private String assignedAdminName;
+
+    @SerializedName("assigned_staff_admin_name")
+    private String assignedStaffAdminName;
+
     @SerializedName("updated_at")
     private String updatedAt;
 
@@ -43,7 +49,7 @@ public class StudentDto {
         this.email = email;
         this.phone = phone;
         this.password = password != null ? password : "123";
-        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "Aathi";
+        this.assignedAdmin = assignedAdmin != null ? assignedAdmin : "";
         this.updatedAt = "";
     }
 
@@ -130,6 +136,22 @@ public class StudentDto {
 
     public void setAssignedAdmin(String assignedAdmin) {
         this.assignedAdmin = assignedAdmin;
+    }
+
+    public String getAssignedAdminName() {
+        return assignedAdminName;
+    }
+
+    public void setAssignedAdminName(String assignedAdminName) {
+        this.assignedAdminName = assignedAdminName;
+    }
+
+    public String getAssignedStaffAdminName() {
+        return assignedStaffAdminName;
+    }
+
+    public void setAssignedStaffAdminName(String assignedStaffAdminName) {
+        this.assignedStaffAdminName = assignedStaffAdminName;
     }
 
     public String getUpdatedAt() {

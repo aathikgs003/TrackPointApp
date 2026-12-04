@@ -83,7 +83,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Arun Kumar"
+                    android:text=""
                     android:textColor="#18233F"
                     android:textSize="20sp"
                     android:textStyle="bold"/>
@@ -93,7 +93,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="CSE22CS001"
+                    android:text=""
                     android:textColor="#68738A"
                     android:textSize="13sp"/>
 
@@ -108,6 +108,35 @@
                 android:background="@drawable/action_card"
                 android:elevation="2dp"
                 android:layout_marginBottom="20dp">
+
+                <!-- ROLL NUMBER -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="100dp"
+                        android:layout_height="wrap_content"
+                        android:text="Roll Number"
+                        android:textColor="#68738A"
+                        android:textSize="13sp"/>
+
+                    <TextView
+                        android:id="@+id/tvStudentRollNo"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text=""
+                        android:textColor="#18233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold"/>
+
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#EEEEF3" android:layout_marginBottom="12dp"/>
 
                 <!-- DEPARTMENT -->
                 <LinearLayout
@@ -147,7 +176,7 @@
                     android:layout_marginBottom="12dp">
 
                     <TextView
-                        android:layout_width="100dp"
+                        android:layout_width="110dp"
                         android:layout_height="wrap_content"
                         android:text="Year"
                         android:textColor="#68738A"
@@ -159,6 +188,64 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="II Year"
+                        android:textColor="#18233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold"/>
+
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#EEEEF3" android:layout_marginBottom="12dp"/>
+
+                <!-- STUDENT ADMIN -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="110dp"
+                        android:layout_height="wrap_content"
+                        android:text="Student Admin"
+                        android:textColor="#68738A"
+                        android:textSize="13sp"/>
+
+                    <TextView
+                        android:id="@+id/tvStudentAdminName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Not Assigned"
+                        android:textColor="#18233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold"/>
+
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#EEEEF3" android:layout_marginBottom="12dp"/>
+
+                <!-- STAFF ADMIN -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:layout_width="110dp"
+                        android:layout_height="wrap_content"
+                        android:text="Staff Admin"
+                        android:textColor="#68738A"
+                        android:textSize="13sp"/>
+
+                    <TextView
+                        android:id="@+id/tvStudentStaffAdminName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Not Assigned"
                         android:textColor="#18233F"
                         android:textSize="14sp"
                         android:textStyle="bold"/>
@@ -223,6 +310,21 @@
                 </LinearLayout>
 
             </LinearLayout>
+
+            <!-- CHANGE PASSWORD BUTTON -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnChangePassword"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginBottom="12dp"
+                android:text="Change Password"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textAllCaps="false"
+                android:backgroundTint="#4935B8"
+                app:cornerRadius="12dp"
+                app:strokeWidth="0dp"/>
 
             <!-- LOGOUT BUTTON -->
             <Button

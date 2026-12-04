@@ -16,6 +16,10 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
+import com.example.trackpoint.network.dto.DailyActivityDto;
+import com.example.trackpoint.network.dto.StudentDto;
+import com.example.trackpoint.repository.TrackPointRepository;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -29,9 +33,19 @@ public class StaffSubmissionDetails extends AppCompatActivity {
     EditText edtStaffRemark;
     Button btnSaveRemark;
 
-    StudentRepository repository;
-    String currentRegId = "CSE22CS001";
-    String todayDateKey;
+    TrackPointRepository cloudRepository;
+    String currentRegId = "";
+    String activeDateKey = "";
+
+    String currentStudentName = "";
+    String currentDept = "";
+    String currentYear = "";
+    String currentAssignedAdmin = "";
+
+    String currentFileName = "";
+    String currentFileType = "PDF";
+    String currentNotes = "";
+    String currentPresignedUrl = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,7 +59,7 @@ public class StaffSubmissionDetails extends AppCompatActivity {
 
         setContentView(R.layout.activity_staff_submission_details);
 
-        repository = new StudentRepository(this);
+        cloudRepository = TrackPointRepository.getInstance(this);
 
         btnBack = findViewById(R.id.btnBack);
         btnHeaderDownload = findViewById(R.id.btnHeaderDownload);
@@ -65,130 +79,159 @@ public class StaffSubmissionDetails extends AppCompatActivity {
         btnBack.setOnClickListener(v -> finish());
 
         Intent intent = getIntent();
-        String studentNameParam = intent != null ? intent.getStringExtra("studentName") : null;
-        String studentIdParam = intent != null ? intent.getStringExtra("studentId") : null;
-        if (studentIdParam == null && intent != null) {
-            studentIdParam = intent.getStringExtra("regId");
-        }
-        if (studentIdParam != null && !studentIdParam.isEmpty()) {
-            currentRegId = studentIdParam;
-        }
-
-        boolean isSubmitted = intent != null && intent.getBooleanExtra("isSubmitted", true);
-        String dept = intent != null ? intent.getStringExtra("department") : null;
-        String year = intent != null ? intent.getStringExtra("year") : null;
-        String assignedAdmin = intent != null ? intent.getStringExtra("assignedAdmin") : null;
-        String dateLabel = intent != null ? intent.getStringExtra("submittedDate") : null;
-        String notes = intent != null ? intent.getStringExtra("notes") : null;
-        String fileType = intent != null ? intent.getStringExtra("fileType") : "PDF";
-        String fileName = intent != null ? intent.getStringExtra("fileName") : null;
-        String fileSize = intent != null ? intent.getStringExtra("fileSize") : "1.2 MB";
-
-        StudentModel dbStudent = repository.getStudentByRegNo(currentRegId);
-        if (dbStudent != null) {
-            studentNameParam = dbStudent.getName();
-            dept = dbStudent.getDepartment();
-            year = dbStudent.getYear();
-            assignedAdmin = dbStudent.getAssignedAdmin();
-        }
-
-        SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
-        todayDateKey = keyFmt.format(new Date());
-
-        DailyActivityModel dbModel = repository.getDailyActivity(currentRegId, todayDateKey);
-        if (dbModel != null) {
-            isSubmitted = true;
-            if (dbModel.getNotes() != null && !dbModel.getNotes().isEmpty()) {
-                notes = dbModel.getNotes();
+        if (intent != null) {
+            currentStudentName = intent.getStringExtra("studentName") != null ? intent.getStringExtra("studentName") : "";
+            currentRegId = intent.getStringExtra("studentId") != null ? intent.getStringExtra("studentId") : "";
+            if (currentRegId == null || currentRegId.isEmpty()) {
+                currentRegId = intent.getStringExtra("regId") != null ? intent.getStringExtra("regId") : "";
             }
-            if (dbModel.getFileName() != null && !dbModel.getFileName().isEmpty()) {
-                fileName = dbModel.getFileName();
+            currentDept = intent.getStringExtra("department") != null ? intent.getStringExtra("department") : "";
+            currentYear = intent.getStringExtra("year") != null ? intent.getStringExtra("year") : "";
+            currentAssignedAdmin = intent.getStringExtra("assignedAdmin") != null ? intent.getStringExtra("assignedAdmin") : "";
+
+            activeDateKey = intent.getStringExtra("dateKey") != null ? intent.getStringExtra("dateKey") : "";
+            String dateLabel = intent.getStringExtra("submittedDate") != null ? intent.getStringExtra("submittedDate") : "";
+            if (!dateLabel.isEmpty() && txtSubDate != null) {
+                txtSubDate.setText(dateLabel);
             }
-            if (dbModel.getStaffRemark() != null && !dbModel.getStaffRemark().isEmpty()) {
-                if (edtStaffRemark != null) edtStaffRemark.setText(dbModel.getStaffRemark());
+
+            currentNotes = intent.getStringExtra("notes") != null ? intent.getStringExtra("notes") : "";
+            currentFileType = intent.getStringExtra("fileType") != null ? intent.getStringExtra("fileType") : "PDF";
+            currentFileName = intent.getStringExtra("fileName") != null ? intent.getStringExtra("fileName") : "";
+            if (intent.getStringExtra("fileUrl") != null) {
+                currentPresignedUrl = intent.getStringExtra("fileUrl");
             }
         }
 
-        if (fileName != null && (fileName.equals("No File Uploaded") || "None".equalsIgnoreCase(fileType))) {
-            isSubmitted = false;
+        if (activeDateKey.isEmpty()) {
+            SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
+            activeDateKey = keyFmt.format(new Date());
         }
 
-        if (studentNameParam == null || studentNameParam.isEmpty()) studentNameParam = "Arun Kumar";
-        if (dept == null) dept = "CSE";
-        if (year == null) year = "III Year";
-        if (assignedAdmin == null) assignedAdmin = "Aathi";
+        // Set initial header view from Intent params
+        updateStudentHeader(currentStudentName, currentRegId, currentDept, currentYear, currentAssignedAdmin);
 
-        if (txtSubStudentName != null) txtSubStudentName.setText(studentNameParam);
-        if (txtSubRegDept != null) txtSubRegDept.setText(currentRegId + "  •  " + dept + "  •  " + year);
-        if (txtSubAdmin != null) txtSubAdmin.setText(assignedAdmin);
+        if (txtSubNotes != null && !currentNotes.isEmpty()) {
+            txtSubNotes.setText(currentNotes);
+        }
 
-        if (!isSubmitted) {
-            if (txtSubDate != null) txtSubDate.setText("Not Submitted");
-            if (txtSubNotes != null) txtSubNotes.setText("No activity document or description submitted for this date.");
+        // Configure initial attachment UI if fileName is present
+        updateAttachmentUi(currentFileName, currentFileType, currentPresignedUrl);
 
-            if (txtAttachmentHeading != null) txtAttachmentHeading.setVisibility(View.GONE);
-            if (cardAttachment != null) cardAttachment.setVisibility(View.GONE);
-            if (btnHeaderDownload != null) btnHeaderDownload.setVisibility(View.INVISIBLE);
-        } else {
-            if (dateLabel == null) dateLabel = "Today, 10:30 AM";
-            if (notes == null || notes.isEmpty()) notes = "Daily activity document uploaded and verified.";
-            if (fileName == null || fileName.isEmpty()) fileName = "daily_record.pdf";
-
-            if (txtSubDate != null) txtSubDate.setText(dateLabel);
-            if (txtSubNotes != null) txtSubNotes.setText(notes);
-
-            if ("Notes".equalsIgnoreCase(fileType) || "None".equalsIgnoreCase(fileType)) {
-                if (txtAttachmentHeading != null) txtAttachmentHeading.setVisibility(View.GONE);
-                if (cardAttachment != null) cardAttachment.setVisibility(View.GONE);
-                if (btnHeaderDownload != null) btnHeaderDownload.setVisibility(View.INVISIBLE);
-            } else {
-                if (txtAttachmentHeading != null) txtAttachmentHeading.setVisibility(View.VISIBLE);
-                if (cardAttachment != null) cardAttachment.setVisibility(View.VISIBLE);
-                if (btnHeaderDownload != null) btnHeaderDownload.setVisibility(View.VISIBLE);
-
-                if (txtFileName != null) txtFileName.setText(fileName);
-                if (txtFileSize != null) txtFileSize.setText(fileSize + " • Tap to View Fullscreen");
-                if (txtFileBadge != null) {
-                    if ("Image".equalsIgnoreCase(fileType)) {
-                        txtFileBadge.setText("IMG");
-                        txtFileBadge.setBackgroundColor(Color.parseColor("#1565C0"));
-                    } else {
-                        txtFileBadge.setText("PDF");
-                        txtFileBadge.setBackgroundColor(Color.parseColor("#D32F2F"));
+        // 1. Fetch real student details from Neon PostgreSQL Cloud Database
+        if (!currentRegId.isEmpty()) {
+            cloudRepository.getStudentByRegNo(currentRegId, new TrackPointRepository.RepositoryCallback<StudentDto>() {
+                @Override
+                public void onSuccess(StudentDto student) {
+                    if (student != null) {
+                        if (student.getName() != null && !student.getName().trim().isEmpty()) {
+                            currentStudentName = student.getName().trim();
+                        }
+                        if (student.getDepartment() != null && !student.getDepartment().trim().isEmpty()) {
+                            currentDept = student.getDepartment().trim();
+                        }
+                        if (student.getYear() != null && !student.getYear().trim().isEmpty()) {
+                            currentYear = student.getYear().trim();
+                        }
+                        if (student.getAssignedAdmin() != null && !student.getAssignedAdmin().trim().isEmpty()) {
+                            currentAssignedAdmin = student.getAssignedAdmin().trim();
+                        }
+                        updateStudentHeader(currentStudentName, currentRegId, currentDept, currentYear, currentAssignedAdmin);
                     }
                 }
 
-                final String fName = fileName;
-                final String sName = studentNameParam;
-                final String fReg = currentRegId;
-                final String fType = fileType;
-                final String fNotes = notes;
-
-                String objectKey = "submissions/" + fReg + "/" + todayDateKey + "_" + fName;
-                String presignedUrl = S3StorageManager.getInstance(this).generatePresignedUrl(objectKey, 60);
-
-                if (cardAttachment != null) {
-                    cardAttachment.setOnClickListener(v -> {
-                        Intent viewerIntent = new Intent(StaffSubmissionDetails.this, StaffFileViewer.class);
-                        viewerIntent.putExtra("studentName", sName);
-                        viewerIntent.putExtra("regId", fReg);
-                        viewerIntent.putExtra("fileType", fType);
-                        viewerIntent.putExtra("fileName", fName);
-                        viewerIntent.putExtra("notes", fNotes);
-                        viewerIntent.putExtra("dateKey", todayDateKey);
-                        startActivity(viewerIntent);
-                    });
-                }
-
-                if (btnHeaderDownload != null) {
-                    btnHeaderDownload.setOnClickListener(v -> downloadFileDirectlyToDevice(presignedUrl, fName));
-                }
-            }
+                @Override
+                public void onError(Exception e) {}
+            });
         }
 
-        final String finalRegId = currentRegId;
-        final String finalName = studentNameParam;
+        // 2. Fetch Daily Activity details from Neon PostgreSQL Cloud Database
+        if (!currentRegId.isEmpty() && !activeDateKey.isEmpty()) {
+            cloudRepository.getDailyActivity(currentRegId, activeDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                @Override
+                public void onSuccess(DailyActivityDto activity) {
+                    if (activity != null) {
+                        if (activity.getFileName() != null && !activity.getFileName().trim().isEmpty()) {
+                            currentFileName = activity.getFileName().trim();
+                        }
+                        if (activity.getFileUrl() != null && !activity.getFileUrl().trim().isEmpty()) {
+                            currentPresignedUrl = activity.getFileUrl().trim();
+                        }
+                        if (activity.getNotes() != null && !activity.getNotes().trim().isEmpty()) {
+                            currentNotes = activity.getNotes().trim();
+                            if (txtSubNotes != null) txtSubNotes.setText(currentNotes);
+                        }
+                        if (activity.getSubmitTime() != null && !activity.getSubmitTime().trim().isEmpty()) {
+                            if (txtSubDate != null) txtSubDate.setText(activity.getSubmitTime().trim());
+                        }
 
+                        android.content.SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+                        String role = sessionPrefs.getString("logged_in_role", "STAFF_ADMIN");
+
+                        if ("STUDENT_ADMIN".equalsIgnoreCase(role)) {
+                            if (activity.getStudentAdminRemark() != null && !activity.getStudentAdminRemark().trim().isEmpty()) {
+                                if (edtStaffRemark != null) edtStaffRemark.setText(activity.getStudentAdminRemark().trim());
+                            }
+                        } else {
+                            if (activity.getStaffRemark() != null && !activity.getStaffRemark().trim().isEmpty()) {
+                                if (edtStaffRemark != null) edtStaffRemark.setText(activity.getStaffRemark().trim());
+                            }
+                        }
+
+                        updateAttachmentUi(currentFileName, currentFileType, currentPresignedUrl);
+                    }
+                }
+
+                @Override
+                public void onError(Exception e) {}
+            });
+        }
+
+        // Attachment Card Click -> Open StaffFileViewer
+        if (cardAttachment != null) {
+            cardAttachment.setOnClickListener(v -> {
+                Intent viewerIntent = new Intent(StaffSubmissionDetails.this, StaffFileViewer.class);
+                viewerIntent.putExtra("studentName", currentStudentName);
+                viewerIntent.putExtra("regId", currentRegId);
+                viewerIntent.putExtra("fileType", currentFileType);
+                viewerIntent.putExtra("fileName", currentFileName);
+                viewerIntent.putExtra("fileUrl", currentPresignedUrl);
+                viewerIntent.putExtra("notes", currentNotes);
+                viewerIntent.putExtra("dateKey", activeDateKey);
+                startActivity(viewerIntent);
+            });
+        }
+
+        // Download Header Button Click
+        if (btnHeaderDownload != null) {
+            btnHeaderDownload.setOnClickListener(v -> {
+                if (currentPresignedUrl != null && !currentPresignedUrl.trim().isEmpty()) {
+                    downloadFileDirectlyToDevice(currentPresignedUrl, currentFileName);
+                } else if (!currentRegId.isEmpty() && !activeDateKey.isEmpty()) {
+                    Toast.makeText(StaffSubmissionDetails.this, "Retrieving download URL...", Toast.LENGTH_SHORT).show();
+                    cloudRepository.getDailyActivity(currentRegId, activeDateKey, new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                        @Override
+                        public void onSuccess(DailyActivityDto activity) {
+                            if (activity != null && activity.getFileUrl() != null && !activity.getFileUrl().trim().isEmpty()) {
+                                currentPresignedUrl = activity.getFileUrl().trim();
+                                downloadFileDirectlyToDevice(currentPresignedUrl, currentFileName);
+                            } else {
+                                Toast.makeText(StaffSubmissionDetails.this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        @Override
+                        public void onError(Exception e) {
+                            Toast.makeText(StaffSubmissionDetails.this, "Download failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    Toast.makeText(StaffSubmissionDetails.this, "File URL unavailable for download", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        // Save Remark Button Click
         if (btnSaveRemark != null) {
             btnSaveRemark.setOnClickListener(v -> {
                 String remark = edtStaffRemark != null ? edtStaffRemark.getText().toString().trim() : "";
@@ -197,9 +240,98 @@ public class StaffSubmissionDetails extends AppCompatActivity {
                     return;
                 }
 
-                repository.updateStaffRemark(finalRegId, todayDateKey, remark);
-                Toast.makeText(this, "Remark saved for " + finalName + " in Neon database!", Toast.LENGTH_SHORT).show();
+                android.content.SharedPreferences sessionPrefs = getSharedPreferences("SessionPrefs", MODE_PRIVATE);
+                String role = sessionPrefs.getString("logged_in_role", "STAFF_ADMIN");
+
+                ConfirmationDialogHelper.showConfirmationDialog(
+                        this,
+                        ConfirmationDialogHelper.ActionType.UPDATE,
+                        "Confirm Save Remark",
+                        "Are you sure you want to save this remark?",
+                        "Save Remark",
+                        () -> {
+                            btnSaveRemark.setEnabled(false);
+
+                            TrackPointRepository.RepositoryCallback<DailyActivityDto> repoCallback = new TrackPointRepository.RepositoryCallback<DailyActivityDto>() {
+                                @Override
+                                public void onSuccess(DailyActivityDto result) {
+                                    btnSaveRemark.setEnabled(true);
+                                    Toast.makeText(StaffSubmissionDetails.this, "Remark saved successfully in Neon database!", Toast.LENGTH_SHORT).show();
+                                }
+
+                                @Override
+                                public void onError(Exception e) {
+                                    btnSaveRemark.setEnabled(true);
+                                    Toast.makeText(StaffSubmissionDetails.this, "Failed to save remark: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                }
+                            };
+
+                            if ("STUDENT_ADMIN".equalsIgnoreCase(role)) {
+                                cloudRepository.updateStudentAdminRemark(currentRegId, activeDateKey, remark, repoCallback);
+                            } else {
+                                cloudRepository.updateStaffRemark(currentRegId, activeDateKey, remark, repoCallback);
+                            }
+                        }
+                );
             });
+        }
+    }
+
+    private void updateStudentHeader(String name, String regId, String dept, String year, String admin) {
+        if (txtSubStudentName != null) {
+            txtSubStudentName.setText(name != null && !name.trim().isEmpty() ? name : "Student (" + regId + ")");
+        }
+
+        StringBuilder sb = new StringBuilder();
+        if (regId != null && !regId.trim().isEmpty()) sb.append(regId);
+        if (dept != null && !dept.trim().isEmpty()) {
+            if (sb.length() > 0) sb.append("  •  ");
+            sb.append(dept);
+        }
+        if (year != null && !year.trim().isEmpty()) {
+            if (sb.length() > 0) sb.append("  •  ");
+            sb.append(year);
+        }
+
+        if (txtSubRegDept != null) {
+            txtSubRegDept.setText(sb.toString());
+        }
+
+        if (txtSubAdmin != null) {
+            txtSubAdmin.setText(admin != null && !admin.trim().isEmpty() ? admin : "Unassigned");
+        }
+    }
+
+    private void updateAttachmentUi(String fileName, String fileType, String fileUrl) {
+        boolean hasFile = fileName != null && !fileName.trim().isEmpty() && !fileName.equalsIgnoreCase("No File Uploaded") && !fileName.equalsIgnoreCase("None");
+
+        if (!hasFile) {
+            if (txtAttachmentHeading != null) txtAttachmentHeading.setVisibility(View.GONE);
+            if (cardAttachment != null) cardAttachment.setVisibility(View.GONE);
+            if (btnHeaderDownload != null) btnHeaderDownload.setVisibility(View.INVISIBLE);
+        } else {
+            if (txtAttachmentHeading != null) txtAttachmentHeading.setVisibility(View.VISIBLE);
+            if (cardAttachment != null) cardAttachment.setVisibility(View.VISIBLE);
+            if (btnHeaderDownload != null) btnHeaderDownload.setVisibility(View.VISIBLE);
+
+            if (txtFileName != null) txtFileName.setText(fileName);
+
+            String lowerName = fileName.toLowerCase();
+            boolean isImage = lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".webp") || lowerName.endsWith(".gif") || "Image".equalsIgnoreCase(fileType);
+
+            if (txtFileBadge != null) {
+                if (isImage) {
+                    txtFileBadge.setText("IMG");
+                    txtFileBadge.setBackgroundColor(Color.parseColor("#1565C0"));
+                } else {
+                    txtFileBadge.setText("PDF");
+                    txtFileBadge.setBackgroundColor(Color.parseColor("#D32F2F"));
+                }
+            }
+
+            if (txtFileSize != null) {
+                txtFileSize.setText((isImage ? "Image Document" : "PDF Document") + " • Tap to View Fullscreen");
+            }
         }
     }
 
@@ -221,7 +353,7 @@ public class StaffSubmissionDetails extends AppCompatActivity {
             android.app.DownloadManager downloadManager = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (downloadManager != null) {
                 downloadManager.enqueue(request);
-                Toast.makeText(this, "Downloading " + fileName + " directly to your Downloads folder...", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Downloading " + fileName + " to Downloads folder...", Toast.LENGTH_LONG).show();
             } else {
                 Toast.makeText(this, "Download Manager unavailable", Toast.LENGTH_SHORT).show();
             }

@@ -223,13 +223,22 @@ public class SuperAdminDepartments extends AppCompatActivity {
                         return;
                     }
 
-                    int staffCount = repository.getStaffAdminCountForDept(code);
-                    int studentAdminCount = repository.getStudentAdminCountForDept(code);
-                    int studentCount = repository.getStudentCountForDept(code);
+                    ConfirmationDialogHelper.showConfirmationDialog(
+                            SuperAdminDepartments.this,
+                            ConfirmationDialogHelper.ActionType.CREATE,
+                            "Confirm Add Department",
+                            "Are you sure you want to add the \"" + code + "\" department?",
+                            "Add Department",
+                            () -> {
+                                int staffCount = repository.getStaffAdminCountForDept(code);
+                                int studentAdminCount = repository.getStudentAdminCountForDept(code);
+                                int studentCount = repository.getStudentCountForDept(code);
 
-                    departments.add(new DeptModel(code, name, staffCount, studentAdminCount, studentCount));
-                    renderDepartments(searchDepartment.getText().toString().trim());
-                    Toast.makeText(this, code + " Department Added", Toast.LENGTH_SHORT).show();
+                                departments.add(new DeptModel(code, name, staffCount, studentAdminCount, studentCount));
+                                renderDepartments(searchDepartment.getText().toString().trim());
+                                Toast.makeText(SuperAdminDepartments.this, code + " Department Added", Toast.LENGTH_SHORT).show();
+                            }
+                    );
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

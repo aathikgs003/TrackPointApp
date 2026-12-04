@@ -30,7 +30,13 @@ public class Notifications extends AppCompatActivity {
 
         btnBack.setOnClickListener(v -> finish());
 
-        btnMarkAllRead.setOnClickListener(v -> markAllRead());
+        btnMarkAllRead.setOnClickListener(v -> {
+            markAllRead();
+            FcmManager.sendTestNotification(this,
+                    () -> Toast.makeText(this, "FCM Test Push Notification sent!", Toast.LENGTH_SHORT).show(),
+                    () -> Toast.makeText(this, "Failed sending test push notification.", Toast.LENGTH_SHORT).show()
+            );
+        });
 
         notification1.setOnClickListener(v -> markRead(notification1));
         notification2.setOnClickListener(v -> markRead(notification2));

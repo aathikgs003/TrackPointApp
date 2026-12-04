@@ -107,7 +107,7 @@ public class StudentDetailsActivity extends AppCompatActivity {
                                 email != null ? email : "",
                                 phone != null ? phone : "",
                                 "123",
-                                "Aathi"
+                                ""
                         );
 
                         if (tvStudentName != null) tvStudentName.setText(currentStudent.getName());
@@ -137,10 +137,13 @@ public class StudentDetailsActivity extends AppCompatActivity {
     private void showDeleteConfirmationDialog() {
         if (currentStudent == null) return;
 
-        new AlertDialog.Builder(this)
-                .setTitle("Delete Student")
-                .setMessage("Are you sure you want to delete " + currentStudent.getName() + " (" + currentStudent.getRegisterNumber() + ") from Neon database?")
-                .setPositiveButton("Yes, Delete", (dialog, which) -> {
+        ConfirmationDialogHelper.showConfirmationDialog(
+                this,
+                ConfirmationDialogHelper.ActionType.DELETE,
+                "Confirm Delete Student",
+                "Are you sure you want to delete student " + currentStudent.getName() + " (" + currentStudent.getRegisterNumber() + ") from Neon database? This action cannot be undone.",
+                "Delete Student",
+                () -> {
                     repository.deleteStudent(currentStudent.getRegisterNumber(), new TrackPointRepository.RepositoryCallback<Void>() {
                         @Override
                         public void onSuccess(Void result) {
@@ -153,8 +156,7 @@ public class StudentDetailsActivity extends AppCompatActivity {
                             Toast.makeText(StudentDetailsActivity.this, "Failed to delete student from Neon: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                         }
                     });
-                })
-                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
-                .show();
+                }
+        );
     }
 }
