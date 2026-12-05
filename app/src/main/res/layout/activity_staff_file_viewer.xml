@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#4935B8"
+    android:fitsSystemWindows="true">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:background="#4935B8">
+
+        <ImageView
+            android:id="@+id/btnBack"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:src="@drawable/back_symbol"
+            app:tint="@color/white"
+            android:contentDescription="Back" />
+
+        <TextView
+            android:id="@+id/txtViewerFileName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:singleLine="true" />
+
+        <ImageView
+            android:id="@+id/btnViewerDownload"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:src="@drawable/ic_download"
+            app:tint="@color/white"
+            android:contentDescription="Download" />
+
+    </LinearLayout>
+
+    <!-- Document Canvas ScrollView -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:background="#F5F6FC">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/txtViewerStudent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="#18233F"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/txtViewerDocTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/action_card"
+                android:elevation="2dp"
+                android:padding="12dp"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="#4935B8"
+                android:layout_marginBottom="12dp" />
+
+            <!-- Progress Loading Indicator -->
+            <ProgressBar
+                android:id="@+id/progressBarLoading"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center"
+                android:visibility="visible"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="20dp" />
+
+            <!-- Image File Preview View -->
+            <ImageView
+                android:id="@+id/imgFilePreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
+                android:scaleType="fitCenter"
+                android:visibility="gone"
+                android:background="@drawable/action_card"
+                android:elevation="4dp"
+                android:contentDescription="File Image Preview" />
+
+            <!-- PDF / Document Web Viewer -->
+            <android.webkit.WebView
+                android:id="@+id/webViewPdfPreview"
+                android:layout_width="match_parent"
+                android:layout_height="650dp"
+                android:visibility="gone"
+                android:background="@drawable/action_card"
+                android:elevation="4dp" />
+
+            <!-- Notes / Fallback View -->
+            <LinearLayout
+                android:id="@+id/layoutNotesFallback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/action_card"
+                android:elevation="4dp"
+                android:padding="20dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/txtDocHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="#4935B8"
+                    android:layout_marginBottom="10dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#EEEEF3"
+                    android:layout_marginBottom="14dp" />
+
+                <TextView
+                    android:id="@+id/txtDocBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="14sp"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="#18233F" />
+
+                <TextView
+                    android:id="@+id/txtDocFooter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textSize="11sp"
+                    android:textColor="#68738A"
+                    android:layout_marginTop="12dp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </ScrollView>
+
+</LinearLayout>
