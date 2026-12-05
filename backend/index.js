@@ -1513,6 +1513,118 @@ app.post('/api/notifications/test-send', authenticateToken, async (req, res) => 
   }
 });
 
+/**
+ * GET /api/notifications/unread-count
+ * Returns unread notification count for authenticated user from scheduled_notification_logs.
+ */
+app.get('/api/notifications/unread-count', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+
+  try {
+    const result = await pool.query(
+      `SELECT COUNT(*)::int AS unread_count
+       FROM scheduled_notification_logs
+       WHERE LOWER(target_user_id) = LOWER($1)
+         AND target_role = $2
+         AND is_read = FALSE
+         AND status IN ('SUCCESS', 'NO_TOKENS', 'PROCESSING')`,
+      [userId, role]
+    );
+
+    const count = result.rows[0] ? result.rows[0].unread_count : 0;
+    return res.status(200).json({
+      success: true,
+      unread_count: count,
+      unreadCount: count
+    });
+  } catch (err) {
+    console.error('[-] Error fetching unread notification count:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch unread notification count', error: err.message });
+  }
+});
+
+/**
+ * GET /api/notifications/history
+ * Returns notification history logs for authenticated user.
+ */
+app.get('/api/notifications/history', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+
+  try {
+    const result = await pool.query(
+      `SELECT id, job_key AS notification_id, title, body AS message,
+              notification_type AS category, is_read, sent_at AS timestamp
+       FROM scheduled_notification_logs
+       WHERE LOWER(target_user_id) = LOWER($1)
+         AND target_role = $2
+         AND status IN ('SUCCESS', 'NO_TOKENS', 'PROCESSING')
+       ORDER BY sent_at DESC
+       LIMIT 100`,
+      [userId, role]
+    );
+
+    return res.status(200).json(result.rows);
+  } catch (err) {
+    console.error('[-] Error fetching notification history:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch notification history', error: err.message });
+  }
+});
+
+/**
+ * PATCH /api/notifications/:id/read
+ * Marks a specific notification as read for authenticated user.
+ */
+app.patch('/api/notifications/:id/read', authenticateToken, async (req, res) => {
+  const notificationId = req.params.id;
+  const userId = req.user.userId;
+  const role = req.user.role;
+
+  try {
+    await pool.query(
+      `UPDATE scheduled_notification_logs
+       SET is_read = TRUE
+       WHERE id = $1 AND LOWER(target_user_id) = LOWER($2) AND target_role = $3`,
+      [notificationId, userId, role]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Notification marked as read'
+    });
+  } catch (err) {
+    console.error('[-] Error marking notification as read:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to mark notification as read', error: err.message });
+  }
+});
+
+/**
+ * PATCH /api/notifications/read-all
+ * Marks all notifications as read for authenticated user.
+ */
+app.patch('/api/notifications/read-all', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+
+  try {
+    await pool.query(
+      `UPDATE scheduled_notification_logs
+       SET is_read = TRUE
+       WHERE LOWER(target_user_id) = LOWER($1) AND target_role = $2 AND is_read = FALSE`,
+      [userId, role]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'All notifications marked as read'
+    });
+  } catch (err) {
+    console.error('[-] Error marking all notifications as read:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to mark all notifications as read', error: err.message });
+  }
+});
+
 // =============================================================================
 // 11. AUTOMATIC CLASS-DAY SCHEDULER & NOTIFICATION PIPELINE
 // =============================================================================

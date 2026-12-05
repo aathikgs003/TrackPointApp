@@ -11,6 +11,9 @@ import com.example.trackpoint.network.dto.ChangePasswordRequestDto;
 import com.example.trackpoint.network.dto.DailyActivityDto;
 import com.example.trackpoint.network.dto.DepartmentDto;
 import com.example.trackpoint.network.dto.GenericResponseDto;
+import com.example.trackpoint.network.dto.LeaveRequestDto;
+import com.example.trackpoint.network.dto.NotificationLogDto;
+import com.example.trackpoint.network.dto.UnreadCountDto;
 import com.example.trackpoint.network.dto.LoginRequestDto;
 import com.example.trackpoint.network.dto.LoginResponseDto;
 import com.example.trackpoint.network.dto.StaffAdminDto;
@@ -849,6 +852,184 @@ public class TrackPointRepository {
 
             @Override
             public void onFailure(Call<List<DepartmentDto>> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    // --- LEAVE REQUESTS ---
+
+    public void submitLeaveRequest(String leaveDate, String reason, RepositoryCallback<LeaveRequestDto> callback) {
+        java.util.Map<String, String> body = new java.util.HashMap<>();
+        body.put("leave_date", leaveDate);
+        body.put("reason", reason);
+
+        apiService.submitLeaveRequest(body).enqueue(new Callback<LeaveRequestDto>() {
+            @Override
+            public void onResponse(Call<LeaveRequestDto> call, Response<LeaveRequestDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    String message = "Failed to submit leave request (" + response.code() + ")";
+                    if (response.errorBody() != null) {
+                        try {
+                            String errStr = response.errorBody().string();
+                            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(errStr).getAsJsonObject();
+                            if (json.has("message")) {
+                                message = json.get("message").getAsString();
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    if (callback != null) callback.onError(new Exception(message));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<LeaveRequestDto> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void getStudentLeaveRequests(RepositoryCallback<List<LeaveRequestDto>> callback) {
+        apiService.getStudentLeaveRequests().enqueue(new Callback<List<LeaveRequestDto>>() {
+            @Override
+            public void onResponse(Call<List<LeaveRequestDto>> call, Response<List<LeaveRequestDto>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Failed to fetch leave requests (" + response.code() + ")"));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<List<LeaveRequestDto>> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void getStudentAdminLeaveRequests(RepositoryCallback<List<LeaveRequestDto>> callback) {
+        apiService.getStudentAdminLeaveRequests().enqueue(new Callback<List<LeaveRequestDto>>() {
+            @Override
+            public void onResponse(Call<List<LeaveRequestDto>> call, Response<List<LeaveRequestDto>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Failed to fetch student leave requests (" + response.code() + ")"));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<List<LeaveRequestDto>> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void updateLeaveRequestStatus(long id, String status, String remark, RepositoryCallback<LeaveRequestDto> callback) {
+        java.util.Map<String, String> body = new java.util.HashMap<>();
+        body.put("status", status);
+        if (remark != null) {
+            body.put("remark", remark);
+        }
+
+        apiService.updateLeaveRequestStatus(id, body).enqueue(new Callback<LeaveRequestDto>() {
+            @Override
+            public void onResponse(Call<LeaveRequestDto> call, Response<LeaveRequestDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    String message = "Failed to update leave request (" + response.code() + ")";
+                    if (response.errorBody() != null) {
+                        try {
+                            String errStr = response.errorBody().string();
+                            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(errStr).getAsJsonObject();
+                            if (json.has("message")) {
+                                message = json.get("message").getAsString();
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    if (callback != null) callback.onError(new Exception(message));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<LeaveRequestDto> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    // --- NOTIFICATIONS ---
+
+    public void getUnreadNotificationCount(RepositoryCallback<Integer> callback) {
+        apiService.getUnreadNotificationCount().enqueue(new Callback<UnreadCountDto>() {
+            @Override
+            public void onResponse(Call<UnreadCountDto> call, Response<UnreadCountDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body().getUnreadCount());
+                } else {
+                    if (callback != null) callback.onSuccess(0);
+                }
+            }
+
+            @Override
+            public void onFailure(Call<UnreadCountDto> call, Throwable t) {
+                if (callback != null) callback.onSuccess(0);
+            }
+        });
+    }
+
+    public void getNotificationHistory(RepositoryCallback<List<NotificationLogDto>> callback) {
+        apiService.getNotificationHistory().enqueue(new Callback<List<NotificationLogDto>>() {
+            @Override
+            public void onResponse(Call<List<NotificationLogDto>> call, Response<List<NotificationLogDto>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Failed to load notifications (" + response.code() + ")"));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<List<NotificationLogDto>> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void markNotificationAsRead(long id, RepositoryCallback<GenericResponseDto> callback) {
+        apiService.markNotificationAsRead(id).enqueue(new Callback<GenericResponseDto>() {
+            @Override
+            public void onResponse(Call<GenericResponseDto> call, Response<GenericResponseDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Failed to mark read (" + response.code() + ")"));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<GenericResponseDto> call, Throwable t) {
+                if (callback != null) callback.onError(new Exception(t));
+            }
+        });
+    }
+
+    public void markAllNotificationsAsRead(RepositoryCallback<GenericResponseDto> callback) {
+        apiService.markAllNotificationsAsRead().enqueue(new Callback<GenericResponseDto>() {
+            @Override
+            public void onResponse(Call<GenericResponseDto> call, Response<GenericResponseDto> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    if (callback != null) callback.onSuccess(response.body());
+                } else {
+                    if (callback != null) callback.onError(new Exception("Failed to mark all read (" + response.code() + ")"));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<GenericResponseDto> call, Throwable t) {
                 if (callback != null) callback.onError(new Exception(t));
             }
         });

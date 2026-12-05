@@ -52,6 +52,13 @@ public class TrackPointFirebaseMessagingService extends FirebaseMessagingService
         }
 
         showNotification(title, body);
+
+        // Broadcast local Intent for active dashboards to refresh unread count in real-time
+        Intent broadcastIntent = new Intent("com.example.trackpoint.NEW_NOTIFICATION");
+        broadcastIntent.setPackage(getPackageName());
+        broadcastIntent.putExtra("title", title);
+        broadcastIntent.putExtra("body", body);
+        sendBroadcast(broadcastIntent);
     }
 
     private void showNotification(String title, String body) {

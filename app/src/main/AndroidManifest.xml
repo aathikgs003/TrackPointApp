@@ -55,6 +55,10 @@
             android:exported="false"/>
 
         <activity
+            android:name=".NotificationHistoryActivity"
+            android:exported="false"/>
+
+        <activity
             android:name=".MyProfile"
             android:exported="false" />
 
@@ -198,6 +202,14 @@
 
         <activity
             android:name=".SuperAddStudentAdmin"
+            android:exported="false" />
+
+        <activity
+            android:name=".StudentRequestLeaveActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".StudentAdminLeaveRequestsActivity"
             android:exported="false" />
 
         <!-- Firebase Cloud Messaging Service -->

@@ -148,6 +148,35 @@
                     android:textSize="15sp"/>
             </LinearLayout>
 
+            <!-- Request Leave -->
+            <LinearLayout
+                android:id="@+id/menuRequestLeave"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackground">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/calendar_symbol"
+                    app:tint="#52627A"
+                    android:contentDescription="Leave Icon"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:text="Request Leave"
+                    android:textColor="#34415B"
+                    android:textSize="15sp"/>
+            </LinearLayout>
+
             <!-- Reports -->
             <LinearLayout
                 android:id="@+id/menuReports"

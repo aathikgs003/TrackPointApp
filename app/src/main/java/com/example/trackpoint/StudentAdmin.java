@@ -59,6 +59,12 @@ public class StudentAdmin extends AppCompatActivity {
             findViewById(R.id.notificationButton).setOnClickListener(v -> showLogoutDialog());
         }
 
+        // Notification Bell Listener
+        View notificationBell = findViewById(R.id.layoutNotificationBell);
+        if (notificationBell != null) {
+            notificationBell.setOnClickListener(v -> startActivity(new Intent(StudentAdmin.this, NotificationHistoryActivity.class)));
+        }
+
         // Sidebar Navigation
         View menuButton = findViewById(R.id.moreButton);
         if (menuButton != null) {
@@ -66,10 +72,61 @@ public class StudentAdmin extends AppCompatActivity {
         }
     }
 
+    private final android.content.BroadcastReceiver notificationReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            loadUnreadCount();
+        }
+    };
+
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(notificationReceiver, new android.content.IntentFilter("com.example.trackpoint.NEW_NOTIFICATION"), RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(notificationReceiver, new android.content.IntentFilter("com.example.trackpoint.NEW_NOTIFICATION"));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            unregisterReceiver(notificationReceiver);
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         loadDynamicDashboardData();
+        loadUnreadCount();
+    }
+
+    private void loadUnreadCount() {
+        TextView tvUnreadBadge = findViewById(R.id.tvUnreadBadge);
+        repository.getUnreadNotificationCount(new TrackPointRepository.RepositoryCallback<Integer>() {
+            @Override
+            public void onSuccess(Integer count) {
+                if (tvUnreadBadge != null) {
+                    if (count != null && count > 0) {
+                        tvUnreadBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+                        tvUnreadBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvUnreadBadge.setVisibility(View.GONE);
+                    }
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (tvUnreadBadge != null) tvUnreadBadge.setVisibility(View.GONE);
+            }
+        });
     }
 
     private void loadDynamicDashboardData() {
@@ -217,6 +274,13 @@ public class StudentAdmin extends AppCompatActivity {
         if (sidebarView.findViewById(R.id.menuProgressHistory) != null) {
             sidebarView.findViewById(R.id.menuProgressHistory).setOnClickListener(item -> {
                 startActivity(new Intent(StudentAdmin.this, ProgressHistory.class));
+                sidebar.dismiss();
+            });
+        }
+
+        if (sidebarView.findViewById(R.id.menuLeaveRequests) != null) {
+            sidebarView.findViewById(R.id.menuLeaveRequests).setOnClickListener(item -> {
+                startActivity(new Intent(StudentAdmin.this, StudentAdminLeaveRequestsActivity.class));
                 sidebar.dismiss();
             });
         }

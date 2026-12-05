@@ -1,357 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#4935B8"
-    android:fitsSystemWindows="true">
+    android:background="#F5F6FC"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
     <!-- HEADER -->
-    <LinearLayout
+    <RelativeLayout
         android:id="@+id/header"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
+        android:layout_height="56dp"
         android:background="#4935B8"
-        app:layout_constraintTop_toTopOf="parent">
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
         <ImageView
             android:id="@+id/btnBack"
             android:layout_width="28dp"
             android:layout_height="28dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:contentDescription="Back"
             android:src="@drawable/back_symbol"
-            app:tint="#FFFFFF"
-            android:contentDescription="Back"/>
+            app:tint="#FFFFFF" />
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_centerInParent="true"
             android:text="Notifications"
             android:textColor="#FFFFFF"
             android:textSize="18sp"
-            android:textStyle="bold"
-            android:gravity="center"/>
+            android:textStyle="bold" />
+    </RelativeLayout>
 
-        <View
-            android:layout_width="28dp"
-            android:layout_height="28dp"/>
-
-    </LinearLayout>
-
-    <!-- NOTIFICATION CONTENT -->
-    <ScrollView
+    <!-- CONTENT -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:fillViewport="true"
-        android:padding="16dp"
-        android:background="#F5F6FC"
-        app:layout_constraintTop_toBottomOf="@id/header"
-        app:layout_constraintBottom_toBottomOf="parent">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="16dp">
 
-        <LinearLayout
+        <!-- UNREAD SUMMARY & MARK ALL READ -->
+        <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="#F0EFFF"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="0dp">
 
-            <!-- UNREAD SUMMARY -->
-            <LinearLayout
+            <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="65dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="14dp"
-                android:background="@drawable/card_purple">
+                android:layout_height="wrap_content"
+                android:padding="14dp">
 
                 <TextView
                     android:id="@+id/tvUnreadCount"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="3 Unread Notifications"
+                    android:layout_alignParentStart="true"
+                    android:layout_centerVertical="true"
+                    android:layout_toStartOf="@id/btnMarkAllRead"
+                    android:text="0 Unread Notifications"
                     android:textColor="#4935B8"
                     android:textSize="14sp"
-                    android:textStyle="bold"/>
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnMarkAllRead"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mark all read"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:text="Mark all as read"
                     android:textColor="#4935B8"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:padding="6dp"/>
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </RelativeLayout>
+        </androidx.cardview.widget.CardView>
 
-            </LinearLayout>
+        <!-- EMPTY STATE -->
+        <TextView
+            android:id="@+id/tvEmptyNotifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:gravity="center"
+            android:text="No notifications found."
+            android:textColor="#68738A"
+            android:textSize="14sp"
+            android:visibility="gone" />
 
-            <!-- TODAY LABEL -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="10dp"
-                android:text="TODAY"
-                android:textColor="#68738A"
-                android:textStyle="bold"
-                android:textSize="12sp"/>
+        <!-- RECYCLER VIEW -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvNotifications"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="16dp" />
 
-            <!-- NOTIFICATION 1 -->
-            <LinearLayout
-                android:id="@+id/notification1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/notification_unread">
-
-                <ImageView
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:gravity="center"
-                    android:padding="9dp"
-                    android:src="@drawable/attendance_symbol"
-                    app:tint="#247AE3"
-                    android:background="@drawable/card_blue"
-                    android:contentDescription="Notification Icon"/>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Attendance Reminder"
-                        android:textColor="#26334D"
-                        android:textStyle="bold"
-                        android:textSize="14sp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:text="Please complete today's student attendance."
-                        android:textColor="#68738A"
-                        android:textSize="12sp"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp"
-                        android:text="Today • 09:30 AM"
-                        android:textColor="#9299AA"
-                        android:textSize="10sp"/>
-
-                </LinearLayout>
-
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/timeline_dot"/>
-
-            </LinearLayout>
-
-            <!-- NOTIFICATION 2 -->
-            <LinearLayout
-                android:id="@+id/notification2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/notification_unread">
-
-                <ImageView
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:gravity="center"
-                    android:padding="9dp"
-                    android:src="@drawable/daily_progress_symbol"
-                    app:tint="#10B23E"
-                    android:background="@drawable/card_green"
-                    android:contentDescription="Notification Icon"/>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Progress Update"
-                        android:textColor="#26334D"
-                        android:textStyle="bold"
-                        android:textSize="14sp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:text="Daily progress entries are pending."
-                        android:textColor="#68738A"
-                        android:textSize="12sp"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp"
-                        android:text="Today • 10:15 AM"
-                        android:textColor="#9299AA"
-                        android:textSize="10sp"/>
-
-                </LinearLayout>
-
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/timeline_dot"/>
-
-            </LinearLayout>
-
-            <!-- NOTIFICATION 3 -->
-            <LinearLayout
-                android:id="@+id/notification3"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/notification_unread">
-
-                <ImageView
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:gravity="center"
-                    android:padding="9dp"
-                    android:src="@drawable/notification_symbol"
-                    app:tint="#BCBF17"
-                    android:background="@drawable/card_yellow"
-                    android:contentDescription="Notification Icon"/>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Low Attendance Alert"
-                        android:textColor="#26334D"
-                        android:textStyle="bold"
-                        android:textSize="14sp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:text="Some students have attendance below 75%."
-                        android:textColor="#68738A"
-                        android:textSize="12sp"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp"
-                        android:text="Today • 11:00 AM"
-                        android:textColor="#9299AA"
-                        android:textSize="10sp"/>
-
-                </LinearLayout>
-
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/timeline_dot"/>
-
-            </LinearLayout>
-
-            <!-- YESTERDAY -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="10dp"
-                android:text="YESTERDAY"
-                android:textColor="#68738A"
-                android:textStyle="bold"
-                android:textSize="12sp"/>
-
-            <!-- NOTIFICATION 4 -->
-            <LinearLayout
-                android:id="@+id/notification4"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="14dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/notification_read">
-
-                <ImageView
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:gravity="center"
-                    android:padding="9dp"
-                    android:src="@drawable/attendance_symbol"
-                    app:tint="#10B23E"
-                    android:background="@drawable/card_green"
-                    android:contentDescription="Notification Icon"/>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Attendance Submitted"
-                        android:textColor="#26334D"
-                        android:textStyle="bold"
-                        android:textSize="14sp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
-                        android:text="Yesterday's attendance was submitted successfully."
-                        android:textColor="#68738A"
-                        android:textSize="12sp"/>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp"
-                        android:text="Yesterday • 04:30 PM"
-                        android:textColor="#9299AA"
-                        android:textSize="10sp"/>
-
-                </LinearLayout>
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-    </ScrollView>
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+</LinearLayout>

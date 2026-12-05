@@ -291,6 +291,12 @@ public class StudentDashboardActivity extends AppCompatActivity {
             sidebar.dismiss();
             startActivity(new Intent(this, StudentAttendanceActivity.class));
         });
+        if (sidebarView.findViewById(R.id.menuRequestLeave) != null) {
+            sidebarView.findViewById(R.id.menuRequestLeave).setOnClickListener(v -> {
+                sidebar.dismiss();
+                startActivity(new Intent(this, StudentRequestLeaveActivity.class));
+            });
+        }
         sidebarView.findViewById(R.id.menuReports).setOnClickListener(v -> {
             sidebar.dismiss();
             startActivity(new Intent(this, StudentReportsActivity.class));

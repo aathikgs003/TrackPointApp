@@ -65,6 +65,12 @@ public class StaffAdmin extends AppCompatActivity {
         // Top Header - Logout
         findViewById(R.id.btnStaffHeaderLogout).setOnClickListener(v -> showLogoutDialog());
 
+        // Top Header - Notification Bell
+        View staffNotificationBell = findViewById(R.id.layoutStaffNotificationBell);
+        if (staffNotificationBell != null) {
+            staffNotificationBell.setOnClickListener(v -> startActivity(new Intent(StaffAdmin.this, NotificationHistoryActivity.class)));
+        }
+
         // Top Header - Side Menu
         findViewById(R.id.btnStaffMenu).setOnClickListener(v -> {
             View sidebarView = LayoutInflater.from(StaffAdmin.this)
@@ -134,10 +140,61 @@ public class StaffAdmin extends AppCompatActivity {
         }
     }
 
+    private final android.content.BroadcastReceiver notificationReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            loadUnreadCount();
+        }
+    };
+
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(notificationReceiver, new android.content.IntentFilter("com.example.trackpoint.NEW_NOTIFICATION"), RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(notificationReceiver, new android.content.IntentFilter("com.example.trackpoint.NEW_NOTIFICATION"));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            unregisterReceiver(notificationReceiver);
+        } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         loadDashboardMetrics();
+        loadUnreadCount();
+    }
+
+    private void loadUnreadCount() {
+        TextView tvStaffUnreadBadge = findViewById(R.id.tvStaffUnreadBadge);
+        TrackPointRepository.getInstance(this).getUnreadNotificationCount(new TrackPointRepository.RepositoryCallback<Integer>() {
+            @Override
+            public void onSuccess(Integer count) {
+                if (tvStaffUnreadBadge != null) {
+                    if (count != null && count > 0) {
+                        tvStaffUnreadBadge.setText(count > 99 ? "99+" : String.valueOf(count));
+                        tvStaffUnreadBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        tvStaffUnreadBadge.setVisibility(View.GONE);
+                    }
+                }
+            }
+
+            @Override
+            public void onError(Exception e) {
+                if (tvStaffUnreadBadge != null) tvStaffUnreadBadge.setVisibility(View.GONE);
+            }
+        });
     }
 
     private void loadDashboardMetrics() {

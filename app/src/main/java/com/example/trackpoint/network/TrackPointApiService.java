@@ -7,6 +7,9 @@ import com.example.trackpoint.network.dto.DailyActivityDto;
 import com.example.trackpoint.network.dto.DepartmentDto;
 import com.example.trackpoint.network.dto.FcmTokenRequestDto;
 import com.example.trackpoint.network.dto.GenericResponseDto;
+import com.example.trackpoint.network.dto.LeaveRequestDto;
+import com.example.trackpoint.network.dto.NotificationLogDto;
+import com.example.trackpoint.network.dto.UnreadCountDto;
 import com.example.trackpoint.network.dto.LoginRequestDto;
 import com.example.trackpoint.network.dto.LoginResponseDto;
 import com.example.trackpoint.network.dto.StaffAdminDto;
@@ -170,4 +173,29 @@ public interface TrackPointApiService {
 
     @POST("api/notifications/test-send")
     Call<GenericResponseDto> sendTestNotification(@Body Map<String, String> body);
+
+    @GET("api/notifications/unread-count")
+    Call<UnreadCountDto> getUnreadNotificationCount();
+
+    @GET("api/notifications/history")
+    Call<List<NotificationLogDto>> getNotificationHistory();
+
+    @PATCH("api/notifications/{id}/read")
+    Call<GenericResponseDto> markNotificationAsRead(@Path("id") long id);
+
+    @PATCH("api/notifications/read-all")
+    Call<GenericResponseDto> markAllNotificationsAsRead();
+
+    // --- Leave Requests ---
+    @POST("api/leave-requests")
+    Call<LeaveRequestDto> submitLeaveRequest(@Body Map<String, String> body);
+
+    @GET("api/leave-requests/student")
+    Call<List<LeaveRequestDto>> getStudentLeaveRequests();
+
+    @GET("api/leave-requests/student-admin")
+    Call<List<LeaveRequestDto>> getStudentAdminLeaveRequests();
+
+    @PATCH("api/leave-requests/{id}/status")
+    Call<LeaveRequestDto> updateLeaveRequestStatus(@Path("id") long id, @Body Map<String, String> body);
 }
