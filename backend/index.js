@@ -219,8 +219,34 @@ async function initTables() {
 
       CREATE INDEX IF NOT EXISTS idx_user_device_tokens_user_id ON user_device_tokens(user_id);
       CREATE INDEX IF NOT EXISTS idx_user_device_tokens_fcm_token ON user_device_tokens(fcm_token);
+
+      CREATE TABLE IF NOT EXISTS leave_requests (
+        id BIGSERIAL PRIMARY KEY,
+        register_number VARCHAR(100) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        assigned_admin VARCHAR(255) DEFAULT '',
+        leave_date DATE NOT NULL,
+        reason TEXT NOT NULL,
+        status VARCHAR(50) DEFAULT 'PENDING',
+        admin_remark TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS scheduled_notification_logs (
+        id BIGSERIAL PRIMARY KEY,
+        job_key VARCHAR(255) DEFAULT '',
+        target_user_id VARCHAR(255) NOT NULL,
+        target_role VARCHAR(50) NOT NULL,
+        title TEXT DEFAULT '',
+        body TEXT DEFAULT '',
+        notification_type VARCHAR(100) DEFAULT '',
+        is_read BOOLEAN DEFAULT FALSE,
+        status VARCHAR(50) DEFAULT 'SUCCESS',
+        sent_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+      );
     `);
-    console.log('[+] Database tables initialized (announcements, refresh_tokens, user_device_tokens, daily_activities)');
+    console.log('[+] Database tables initialized (announcements, refresh_tokens, user_device_tokens, daily_activities, leave_requests, scheduled_notification_logs)');
   } catch (err) {
     console.error('[-] Error initializing database tables:', err.message);
   }
@@ -768,12 +794,13 @@ app.put('/api/students/:regNo', authenticateToken, checkStudentAccess, async (re
   }
 });
 
-app.delete('/api/students/:regNo', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+app.delete('/api/students/:regNo', authenticateToken, authorizeRoles('SUPER_ADMIN', 'STAFF_ADMIN', 'STUDENT_ADMIN'), async (req, res) => {
   try {
-    await pool.query('DELETE FROM students WHERE register_number = $1', [req.params.regNo]);
-    res.json({ message: 'Student deleted successfully' });
+    const regNo = req.params.regNo;
+    await pool.query('DELETE FROM students WHERE LOWER(register_number) = LOWER($1)', [regNo]);
+    res.json({ success: true, message: 'Student deleted successfully' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -1010,6 +1037,175 @@ app.post('/api/super-admins', authenticateToken, authorizeRoles('SUPER_ADMIN'), 
     res.status(201).json(sanitizeUser(result.rows[0]));
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// =============================================================================
+// 5.5 LEAVE REQUESTS ROUTES
+// =============================================================================
+
+/**
+ * POST /api/leave-requests
+ * Authenticated endpoint for students to submit or re-submit a leave request.
+ */
+app.post('/api/leave-requests', authenticateToken, async (req, res) => {
+  const { leave_date, leaveDate, reason } = req.body || {};
+  const dateToUse = leave_date || leaveDate;
+  const reasonText = (reason || '').trim();
+
+  if (!dateToUse || !reasonText) {
+    return res.status(400).json({ success: false, message: 'leave_date and reason are required' });
+  }
+
+  const userId = req.user.userId;
+
+  try {
+    // Lookup student's full name and assigned student admin
+    const studentRes = await pool.query(
+      'SELECT name, assigned_admin FROM students WHERE LOWER(register_number) = LOWER($1)',
+      [userId]
+    );
+    const studentName = studentRes.rows[0] ? studentRes.rows[0].name : (req.user.name || userId);
+    const assignedAdmin = studentRes.rows[0] ? (studentRes.rows[0].assigned_admin || '') : '';
+
+    // Check duplicate submission for same student and date
+    const checkRes = await pool.query(
+      'SELECT * FROM leave_requests WHERE LOWER(register_number) = LOWER($1) AND leave_date = $2',
+      [userId, dateToUse]
+    );
+
+    if (checkRes.rows.length > 0) {
+      const existing = checkRes.rows[0];
+      const statusUpper = (existing.status || '').toUpperCase();
+
+      if (statusUpper === 'PENDING') {
+        return res.status(400).json({
+          success: false,
+          message: 'A pending leave request already exists for this date.'
+        });
+      }
+
+      if (statusUpper === 'APPROVED') {
+        return res.status(400).json({
+          success: false,
+          message: 'A leave request has already been approved for this date.'
+        });
+      }
+
+      if (statusUpper === 'REJECTED') {
+        // Re-activate previously rejected request back to PENDING
+        const updateRes = await pool.query(
+          `UPDATE leave_requests
+           SET status = 'PENDING', reason = $1, admin_remark = '', updated_at = NOW()
+           WHERE id = $2
+           RETURNING *`,
+          [reasonText, existing.id]
+        );
+        return res.status(200).json(updateRes.rows[0]);
+      }
+    }
+
+    // Insert new PENDING request
+    const insertRes = await pool.query(
+      `INSERT INTO leave_requests (register_number, student_name, assigned_admin, leave_date, reason, status)
+       VALUES ($1, $2, $3, $4, $5, 'PENDING')
+       RETURNING *`,
+      [userId, studentName, assignedAdmin, dateToUse, reasonText]
+    );
+
+    return res.status(201).json(insertRes.rows[0]);
+  } catch (err) {
+    console.error('[-] Error submitting leave request:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to submit leave request', error: err.message });
+  }
+});
+
+/**
+ * GET /api/leave-requests/student
+ * Authenticated endpoint to fetch all leave requests submitted by logged-in student.
+ */
+app.get('/api/leave-requests/student', authenticateToken, async (req, res) => {
+  const userId = req.user.userId;
+
+  try {
+    const result = await pool.query(
+      `SELECT * FROM leave_requests
+       WHERE LOWER(register_number) = LOWER($1)
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+
+    return res.status(200).json(result.rows);
+  } catch (err) {
+    console.error('[-] Error fetching student leave requests:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch leave requests', error: err.message });
+  }
+});
+
+/**
+ * GET /api/leave-requests/student-admin
+ * Authenticated endpoint for Student Admin / Staff / Super Admin to fetch leave requests.
+ */
+app.get('/api/leave-requests/student-admin', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'SUPER_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const userId = req.user.userId;
+  const role = req.user.role;
+
+  try {
+    let query = `SELECT * FROM leave_requests ORDER BY CASE WHEN UPPER(status) = 'PENDING' THEN 1 ELSE 2 END, created_at DESC`;
+    let params = [];
+
+    if (role === 'STUDENT_ADMIN') {
+      const adminRes = await pool.query(
+        'SELECT name, admin_id FROM student_admins WHERE LOWER(admin_id) = LOWER($1) OR LOWER(email) = LOWER($1)',
+        [userId]
+      );
+      const adminName = adminRes.rows[0] ? adminRes.rows[0].name : '';
+      const adminId = userId;
+
+      query = `SELECT * FROM leave_requests
+               WHERE LOWER(assigned_admin) = LOWER($1) OR LOWER(assigned_admin) = LOWER($2) OR assigned_admin IS NULL OR assigned_admin = ''
+               ORDER BY CASE WHEN UPPER(status) = 'PENDING' THEN 1 ELSE 2 END, created_at DESC`;
+      params = [adminName, adminId];
+    }
+
+    const result = await pool.query(query, params);
+    return res.status(200).json(result.rows);
+  } catch (err) {
+    console.error('[-] Error fetching student admin leave requests:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch leave requests', error: err.message });
+  }
+});
+
+/**
+ * PATCH /api/leave-requests/:id/status
+ * Authenticated endpoint to approve or reject a student leave request.
+ */
+app.patch('/api/leave-requests/:id/status', authenticateToken, authorizeRoles('STUDENT_ADMIN', 'SUPER_ADMIN', 'STAFF_ADMIN'), async (req, res) => {
+  const { status, remark } = req.body || {};
+  const requestId = req.params.id;
+  const adminRemark = (remark || '').trim();
+
+  if (!status || (status.toUpperCase() !== 'APPROVED' && status.toUpperCase() !== 'REJECTED')) {
+    return res.status(400).json({ success: false, message: 'Invalid status. Expected APPROVED or REJECTED' });
+  }
+
+  try {
+    const updateRes = await pool.query(
+      `UPDATE leave_requests
+       SET status = $1, admin_remark = $2, updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [status.toUpperCase(), adminRemark, requestId]
+    );
+
+    if (updateRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Leave request not found' });
+    }
+
+    return res.status(200).json(updateRes.rows[0]);
+  } catch (err) {
+    console.error('[-] Error updating leave request status:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to update leave request status', error: err.message });
   }
 });
 

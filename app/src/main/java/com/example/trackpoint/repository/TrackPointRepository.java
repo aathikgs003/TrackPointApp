@@ -237,7 +237,19 @@ public class TrackPointRepository {
                 if (response.isSuccessful()) {
                     if (callback != null) callback.onSuccess(null);
                 } else {
-                    if (callback != null) callback.onError(new Exception("Delete student failed (" + response.code() + ")"));
+                    String message = "Delete student failed (" + response.code() + ")";
+                    if (response.errorBody() != null) {
+                        try {
+                            String errStr = response.errorBody().string();
+                            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(errStr).getAsJsonObject();
+                            if (json.has("message")) {
+                                message = json.get("message").getAsString();
+                            } else if (json.has("error")) {
+                                message = json.get("error").getAsString();
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    if (callback != null) callback.onError(new Exception(message));
                 }
             }
 
