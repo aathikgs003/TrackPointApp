@@ -46,6 +46,13 @@ public class StudentRequestLeaveActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        getWindow().setStatusBarColor(Color.parseColor("#4935B8"));
+        androidx.core.view.WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+        ).setAppearanceLightStatusBars(false);
+
         setContentView(R.layout.activity_student_request_leave);
 
         repository = TrackPointRepository.getInstance(this);

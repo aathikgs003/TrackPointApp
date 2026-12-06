@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -43,6 +44,13 @@ public class StudentAdminLeaveRequestsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        getWindow().setStatusBarColor(Color.parseColor("#4935B8"));
+        androidx.core.view.WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+        ).setAppearanceLightStatusBars(false);
+
         setContentView(R.layout.activity_student_admin_leave_requests);
 
         repository = TrackPointRepository.getInstance(this);
@@ -147,25 +155,66 @@ public class StudentAdminLeaveRequestsActivity extends AppCompatActivity {
     }
 
     private void showDecisionDialog(LeaveRequestDto item, String newStatus) {
-        String actionTitle = "APPROVED".equals(newStatus) ? "Approve Leave Request" : "Reject Leave Request";
-        String buttonText = "APPROVED".equals(newStatus) ? "Approve" : "Reject";
+        boolean isApprove = "APPROVED".equalsIgnoreCase(newStatus);
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(actionTitle);
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_leave_decision, null);
 
-        final EditText etRemark = new EditText(this);
-        etRemark.setHint("Enter remark (optional)");
-        etRemark.setPadding(32, 24, 32, 24);
+        LinearLayout layoutDialogHeader = dialogView.findViewById(R.id.layoutDialogHeader);
+        ImageView imgDialogHeaderIcon = dialogView.findViewById(R.id.imgDialogHeaderIcon);
+        TextView tvDialogTitle = dialogView.findViewById(R.id.tvDialogTitle);
+        TextView tvDialogStudentSub = dialogView.findViewById(R.id.tvDialogStudentSub);
 
-        builder.setView(etRemark);
+        TextView tvDialogLeaveDate = dialogView.findViewById(R.id.tvDialogLeaveDate);
+        TextView tvDialogReason = dialogView.findViewById(R.id.tvDialogReason);
+        EditText etDialogRemark = dialogView.findViewById(R.id.etDialogRemark);
 
-        builder.setPositiveButton(buttonText, (dialog, which) -> {
-            String remark = etRemark.getText().toString().trim();
+        Button btnDialogCancel = dialogView.findViewById(R.id.btnDialogCancel);
+        Button btnDialogConfirm = dialogView.findViewById(R.id.btnDialogConfirm);
+
+        if (isApprove) {
+            layoutDialogHeader.setBackgroundColor(Color.parseColor("#10B23E"));
+            imgDialogHeaderIcon.setImageResource(R.drawable.check_circle_symbol);
+            tvDialogTitle.setText("Approve Leave Request");
+            tvDialogStudentSub.setTextColor(Color.parseColor("#E8F8EE"));
+
+            btnDialogConfirm.setBackgroundResource(R.drawable.bg_btn_approve);
+            btnDialogConfirm.setText("Confirm Approve");
+        } else {
+            layoutDialogHeader.setBackgroundColor(Color.parseColor("#DC3545"));
+            imgDialogHeaderIcon.setImageResource(R.drawable.pending_symbol);
+            tvDialogTitle.setText("Reject Leave Request");
+            tvDialogStudentSub.setTextColor(Color.parseColor("#FEE2E2"));
+
+            btnDialogConfirm.setBackgroundResource(R.drawable.bg_btn_reject);
+            btnDialogConfirm.setText("Confirm Reject");
+        }
+
+        String studentName = item.getStudentName() != null ? item.getStudentName() : "Student";
+        String regNo = item.getRegisterNumber() != null ? item.getRegisterNumber() : "";
+        tvDialogStudentSub.setText("Student: " + studentName + (regNo.isEmpty() ? "" : " (" + regNo + ")"));
+
+        tvDialogLeaveDate.setText("Leave Date: " + formatDateForDisplay(item.getLeaveDate()));
+        tvDialogReason.setText("Reason: " + (item.getReason() != null ? item.getReason() : ""));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setCancelable(true)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        }
+
+        btnDialogCancel.setOnClickListener(v -> dialog.dismiss());
+
+        btnDialogConfirm.setOnClickListener(v -> {
+            String remark = etDialogRemark.getText().toString().trim();
+            btnDialogConfirm.setEnabled(false);
             updateRequestStatus(item.getId(), newStatus, remark);
+            dialog.dismiss();
         });
 
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss());
-        builder.show();
+        dialog.show();
     }
 
     private void updateRequestStatus(long id, String status, String remark) {

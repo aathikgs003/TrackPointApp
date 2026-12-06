@@ -243,8 +243,18 @@ public class StaffFileViewer extends AppCompatActivity {
                     WebSettings settings = webViewPdfPreview.getSettings();
                     settings.setJavaScriptEnabled(true);
                     settings.setDomStorageEnabled(true);
+                    settings.setAllowFileAccess(true);
                     settings.setBuiltInZoomControls(true);
                     settings.setDisplayZoomControls(false);
+                    settings.setLoadWithOverviewMode(true);
+                    settings.setUseWideViewPort(true);
+                    settings.setSupportZoom(true);
+
+                    // Allow vertical scrolling inside multi-page PDF WebView when embedded in ScrollView
+                    webViewPdfPreview.setOnTouchListener((v, event) -> {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        return false;
+                    });
 
                     if (progressBarLoading != null) progressBarLoading.setVisibility(View.VISIBLE);
 

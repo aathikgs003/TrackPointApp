@@ -108,7 +108,7 @@
             <android.webkit.WebView
                 android:id="@+id/webViewPdfPreview"
                 android:layout_width="match_parent"
-                android:layout_height="650dp"
+                android:layout_height="750dp"
                 android:visibility="gone"
                 android:background="@drawable/action_card"
                 android:elevation="4dp" />

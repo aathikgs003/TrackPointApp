@@ -247,17 +247,19 @@ public class StaffAdmin extends AppCompatActivity {
                 cloudRepo.getAllStudents(new TrackPointRepository.RepositoryCallback<List<StudentDto>>() {
                     @Override
                     public void onSuccess(List<StudentDto> students) {
-                        int assignedStudentCount = 0;
+                        List<StudentDto> assignedStudents = new ArrayList<>();
                         if (students != null) {
                             for (StudentDto s : students) {
                                 String studentAdmin = s.getAssignedAdmin();
                                 if (studentAdmin != null && !studentAdmin.trim().isEmpty()) {
                                     if (assignedSaNamesAndIds.contains(studentAdmin.trim().toLowerCase())) {
-                                        assignedStudentCount++;
+                                        assignedStudents.add(s);
                                     }
                                 }
                             }
                         }
+
+                        int assignedStudentCount = assignedStudents.size();
 
                         if (tvStaffStudentsCount != null) {
                             tvStaffStudentsCount.setText(String.valueOf(assignedStudentCount));
@@ -265,9 +267,11 @@ public class StaffAdmin extends AppCompatActivity {
                         if (tvStaffAttendanceRate != null) {
                             tvStaffAttendanceRate.setText(assignedStudentCount > 0 ? "95%" : "0%");
                         }
-                        if (tvStaffSubmissionsCount != null) {
-                            tvStaffSubmissionsCount.setText(String.valueOf(assignedStudentCount));
-                        }
+
+                        SimpleDateFormat dateKeyFmt = new SimpleDateFormat("yyyy_MM_dd", Locale.getDefault());
+                        String todayKeyStr = dateKeyFmt.format(new Date());
+
+                        fetchTodaySubmissionsCount(assignedStudents, todayKeyStr, cloudRepo);
                     }
 
                     @Override
@@ -285,6 +289,39 @@ public class StaffAdmin extends AppCompatActivity {
                 if (tvStaffSubmissionsCount != null) tvStaffSubmissionsCount.setText("0");
             }
         });
+    }
+
+    private void fetchTodaySubmissionsCount(List<StudentDto> assignedStudents, String todayKeyStr, TrackPointRepository cloudRepo) {
+        if (assignedStudents == null || assignedStudents.isEmpty()) {
+            if (tvStaffSubmissionsCount != null) tvStaffSubmissionsCount.setText("0");
+            return;
+        }
+
+        if (tvStaffSubmissionsCount != null) {
+            tvStaffSubmissionsCount.setText("0");
+        }
+
+        java.util.concurrent.atomic.AtomicInteger submittedTodayCount = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        for (StudentDto s : assignedStudents) {
+            if (s.getRegisterNumber() != null && !s.getRegisterNumber().trim().isEmpty()) {
+                cloudRepo.getDailyActivity(s.getRegisterNumber().trim(), todayKeyStr, new TrackPointRepository.RepositoryCallback<com.example.trackpoint.network.dto.DailyActivityDto>() {
+                    @Override
+                    public void onSuccess(com.example.trackpoint.network.dto.DailyActivityDto activity) {
+                        if (activity != null && ((activity.getFileName() != null && !activity.getFileName().trim().isEmpty())
+                                || (activity.getNotes() != null && !activity.getNotes().trim().isEmpty()))) {
+                            int count = submittedTodayCount.incrementAndGet();
+                            if (tvStaffSubmissionsCount != null) {
+                                tvStaffSubmissionsCount.setText(String.valueOf(count));
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onError(Exception e) {}
+                });
+            }
+        }
     }
 
     private void showLogoutDialog() {
